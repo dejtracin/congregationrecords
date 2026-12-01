@@ -6,7 +6,7 @@
 <title>Congregation Records</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Merriweather:wght@400;700&display=swap" rel="stylesheet">
 <style>
 :root{
   --paper:#F3F6F5; --surface:#FFFFFF; --surface-2:#F8FAF9; --ink:#17302A; --ink-2:#4F635D; --ink-3:#7A8C86;
@@ -219,6 +219,8 @@ button.stat:hover{border-color:var(--accent)}
 .dash-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 @media (max-width:1000px){.dash-grid{grid-template-columns:1fr}}
 .dash-grid .panel+.panel,.dash-hero .panel+.panel{margin-top:0}
+.s1-layout{display:grid;grid-template-columns:440px minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:1000px){.s1-layout{grid-template-columns:1fr}}
 .notice{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 16px;border-radius:var(--radius);background:var(--gold-soft);color:var(--ink);margin-bottom:16px;border:1px solid color-mix(in srgb,var(--gold) 30%,transparent)}
 .notice.info{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 25%,transparent)}
 .hbar{display:grid;grid-template-columns:120px minmax(0,1fr) 40px;align-items:center;gap:10px;font-size:14px;margin:7px 0;background:none;border:0;padding:0;width:100%;text-align:left;cursor:pointer;color:var(--ink)}
@@ -279,6 +281,16 @@ button.stat:hover{border-color:var(--accent)}
 .doc table.grid-t td.num{text-align:right}.doc table.grid-t td.ctr{text-align:center}
 .doc table.grid-t tfoot td{font-weight:700}
 .page-break{break-after:page;page-break-after:always}
+ /* S-1, laid out like the congregation's own S-1 sheet */
+.s1form{font-family:Merriweather,Georgia,"Times New Roman",serif;color:#000;background:#fff;width:100%;max-width:440px;margin:0 auto;padding:0 0 26px;border:1px solid #c9d1d9}
+.s1form .s1-title{background:#1c3a5e;color:#fff;text-align:center;font-size:21px;line-height:1.3;padding:10px 18px 12px;border-bottom:3px dotted #5b86c4}
+.s1form .s1-box{border:2px solid #000;margin:26px 34px 0;padding:12px 12px 10px;text-align:center}
+.s1form .s1-l{font-weight:700;font-size:17px;line-height:1.3}
+.s1form .s1-v{font-size:17px;line-height:1.3;margin:4px 0 14px}
+.s1form .s1-v:last-child{margin-bottom:2px}
+.doc .s1form{max-width:125mm;border:0}
+.doc .s1form .s1-title{font-size:16pt}
+.doc .s1form .s1-l,.doc .s1form .s1-v{font-size:13pt}
 /* S-21 */
 .s21{font-family:Verdana,"DejaVu Sans",Tahoma,sans-serif;color:#000}
 .s21 .s21-title{text-align:center;font-size:16.5pt;font-weight:800;margin:0 0 7mm}
@@ -310,7 +322,7 @@ button.stat:hover{border-color:var(--accent)}
   body::before{display:none}
   body > *:not(#print-root){display:none!important}
   #print-root{display:block!important}
-  .doc,.s21{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .doc,.s21,.s1form{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 </style>
 <style id="page-size"></style>
@@ -676,7 +688,7 @@ function joinNames(names) { if (names.length <= 1) return names.join(''); return
 const PAGES = {};
 const NAV = [
   { group: null, items: [['dashboard', 'Dashboard']] },
-  { group: 'Records', items: [['publishers', 'Publishers'], ['reports', 'Field service reports'], ['s21', 'S-21 record cards']] },
+  { group: 'Records', items: [['publishers', 'Publishers'], ['reports', 'Field service reports'], ['s1', 'S-1 report'], ['s21', 'S-21 record cards']] },
   { group: 'Pioneers', items: [['regular-pioneers', 'Regular pioneers'], ['auxiliary-pioneers', 'Auxiliary pioneers']] },
   { group: 'Meetings', items: [['attendance', 'Attendance'], ['duties', 'Duties and schedule']] },
   { group: 'Other records', items: [['archive', 'Deceased and transferred'], ['utilities', 'Utilities'], ['activity', 'Activity log'], ['data', 'Data and preferences']] }
@@ -876,7 +888,7 @@ function doPrint(html, landscape) {
 window.addEventListener('afterprint', () => { $('#print-root').innerHTML = ''; });
 function savePrintable(title, html, landscape, filename) {
   const css = $('#doc-css').textContent.replace(/@media print\{[\s\S]*$/, '');
-  const docHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${css}
+  const docHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700&display=swap" rel="stylesheet"><style>${css}
   @page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:11mm} body{margin:0;background:#fff} .doc,.s21{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   @media screen{body{background:#ddd;padding:20px}.sheet{background:#fff;max-width:${landscape ? '297mm' : '210mm'};margin:0 auto;padding:12mm;box-shadow:0 2px 10px rgba(0,0,0,.2)}}
   </style></head><body><div class="sheet">${html}</div><script>window.addEventListener('load',function(){setTimeout(function(){window.print()},300)})<\/script></body></html>`;
@@ -1059,6 +1071,7 @@ const UI = {
   rep: { tab: 'entry', missingOnly: false, month: null, group: '', listMonth: '', listSY: '', listGroup: '', listQ: '', sumMonth: null, sumSY: null, sort: { key: 'month', dir: -1 } },
   rp: { q: '', group: '', status: '', sort: { key: 'name', dir: 1 } },
   aux: { show: 'current', q: '', group: '', sort: { key: 'start', dir: -1 } },
+  s1: { month: null, showMissing: false },
   s21: { pub: '', group: '', sy: null, years: 1, mode: 'one' },
   att: { tab: 'record', sy: null },
   duty: { start: null, weeks: 6, msgWeek: null },
@@ -1344,7 +1357,7 @@ PAGES.reports = {
     const t = UI.rep;
     setActions(`<button class="btn primary" id="r-add">Add a report</button>`);
     $('#r-add').onclick = () => editReport(null, {});
-    el.innerHTML = `<div class="tabs" role="tablist">${[['entry', 'Monthly entry'], ['list', 'All reports'], ['summary', 'S-1 and summaries']].map(([k, l]) => `<button role="tab" aria-selected="${t.tab === k}" data-tab="${k}">${l}</button>`).join('')}</div><div id="r-body"></div>`;
+    el.innerHTML = `<div class="tabs" role="tablist">${[['entry', 'Monthly entry'], ['list', 'All reports'], ['summary', 'Service year summary']].map(([k, l]) => `<button role="tab" aria-selected="${t.tab === k}" data-tab="${k}">${l}</button>`).join('')}</div><div id="r-body"></div>`;
     $$('[data-tab]', el).forEach(b => b.onclick = () => { t.tab = b.dataset.tab; refresh(); });
     ({ entry: renderEntry, list: renderRepList, summary: renderRepSummary })[t.tab]($('#r-body'));
   }
@@ -1562,38 +1575,35 @@ function activeAsOf(k) {
   });
   return ids.size;
 }
-function s1Rows(k) {
+/** Figures for the S-1 report of month k, worked out from the saved reports and attendance. */
+function s1Data(k) {
   const s = monthSummary(k), we = attendanceMonth('weekend', k);
   const blk = list => ({ n: list.length, hours: sum(list.map(r => r.hours)), studies: sum(list.map(r => r.studies)) });
-  const pub = blk(s.pubR), aux = blk(s.aux), rp = blk(s.rp), sp = blk(s.sp);
+  return { k, active: activeAsOf(k), weAvg: we.avg == null ? null : Math.round(we.avg), weN: we.n, pub: blk(s.pubR), aux: blk(s.aux), rp: blk(s.rp), sp: blk(s.sp), total: s.reps.length };
+}
+function s1Rows(k) {
+  const d = s1Data(k);
   const rows = [
-    ['All active publishers', activeAsOf(k), 'Reported ministry at least once in the six months to ' + fmtMonthKey(k)],
-    ['Average weekend meeting attendance', we.avg == null ? '–' : Math.round(we.avg), we.n ? `${we.n} meetings` : 'No attendance recorded'],
-    { head: 'Publishers' }, ['Number reporting', pub.n], ['Bible studies', pub.studies],
-    { head: 'Auxiliary pioneers' }, ['Number reporting', aux.n], ['Hours', aux.hours], ['Bible studies', aux.studies],
-    { head: 'Regular pioneers' }, ['Number reporting', rp.n], ['Hours', rp.hours], ['Bible studies', rp.studies]
+    ['All active publishers', d.active, 'Reported ministry at least once in the six months to ' + fmtMonthKey(k)],
+    ['Average weekend meeting attendance', d.weAvg == null ? '–' : d.weAvg, d.weN ? `${d.weN} meetings` : 'No attendance recorded'],
+    { head: 'Publishers' }, ['Number reporting', d.pub.n], ['Bible studies', d.pub.studies],
+    { head: 'Auxiliary pioneers' }, ['Number reporting', d.aux.n], ['Hours', d.aux.hours], ['Bible studies', d.aux.studies],
+    { head: 'Regular pioneers' }, ['Number reporting', d.rp.n], ['Hours', d.rp.hours], ['Bible studies', d.rp.studies]
   ];
-  if (sp.n) rows.push({ head: 'Special pioneers and field missionaries' }, ['Number reporting', sp.n], ['Hours', sp.hours], ['Bible studies', sp.studies]);
-  return { rows, total: s.reps.length };
+  if (d.sp.n) rows.push({ head: 'Special pioneers and field missionaries' }, ['Number reporting', d.sp.n], ['Hours', d.sp.hours], ['Bible studies', d.sp.studies]);
+  return { rows, total: d.total };
 }
 function renderRepSummary(el) {
-  const t = UI.rep; if (!t.sumMonth) t.sumMonth = lastCompletedMonthKey(); if (!t.sumSY) t.sumSY = syOfKey(t.sumMonth);
-  const k = t.sumMonth, s1 = s1Rows(k);
+  const t = UI.rep; if (!t.sumSY) t.sumSY = syOfKey(lastCompletedMonthKey());
   const yr = syMonths(Number(t.sumSY)).map(mk => ({ k: mk, ...monthSummary(mk) }));
-  const screenRows = s1.rows.map(r => r.head ? `<tr><td colspan="2" style="background:var(--surface-2);font-weight:600">${esc(r.head)}</td></tr>` : `<tr><td class="wrap">${esc(r[0])}${r[2] ? `<div class="small faint">${esc(r[2])}</div>` : ''}</td><td class="num" style="font-size:16px;font-weight:600;width:90px">${esc(typeof r[1] === 'number' ? fmtNum(r[1]) : r[1])}</td></tr>`).join('');
   el.innerHTML = `
-    <section class="panel" style="max-width:640px">
-      <div class="panel-head"><h2>S-1 report</h2><div style="display:flex;gap:8px;align-items:center"><input type="month" id="rs-month" value="${k}" max="${thisMonthKey()}" style="width:auto"><button class="btn" id="rs-print-m">Print</button></div></div>
-      <p class="small muted" style="margin:0 0 10px">Field service and meeting attendance for ${esc(fmtMonthKey(k))}. ${s1.total} reports showing ministry.</p>
-      <div class="table-wrap"><table class="data"><tbody>${screenRows}</tbody></table></div>
-    </section>
+    <div class="notice info"><span>The monthly S-1 report has its own page.</span><button class="btn sm" id="rs-s1">Open S-1</button></div>
     <section class="panel">
       <div class="panel-head"><h2>Service year summary</h2><div style="display:flex;gap:8px;align-items:center"><select id="rs-sy" style="width:auto">${syOptions(t.sumSY)}</select><button class="btn" id="rs-print-y">Print</button></div></div>
       ${yearSummaryTable(yr, false)}
     </section>`;
-  $('#rs-month').onchange = e => { if (e.target.value) { t.sumMonth = e.target.value; refresh(); } };
+  $('#rs-s1').onclick = () => go('s1');
   $('#rs-sy').onchange = e => { t.sumSY = Number(e.target.value); refresh(); };
-  $('#rs-print-m').onclick = () => printDoc({ title: `S-1 ${fmtMonthKey(k)}`, html: `<div class="doc">${docHeader('Field Service and Meeting Attendance (S-1)', fmtMonthKey(k))}<table class="grid-t"><tbody>${s1.rows.map(r => r.head ? `<tr><th colspan="2" style="text-align:left">${esc(r.head)}</th></tr>` : `<tr><td>${esc(r[0])}</td><td class="num" style="width:30%">${esc(r[1])}</td></tr>`).join('')}</tbody></table></div>` });
   $('#rs-print-y').onclick = () => printDoc({ title: `Service year ${t.sumSY} summary`, landscape: true, html: `<div class="doc">${docHeader('Field Service Summary', syLabel(Number(t.sumSY)))}${yearSummaryTable(yr, true)}</div>` });
 }
 function yearSummaryTable(yr, forPrint) {
@@ -2825,6 +2835,81 @@ function bindSyncPanel() {
   if ($('#sb-disc')) $('#sb-disc').onclick = async () => { if (!(await confirmDialog({ title: 'Disconnect this device', message: 'Stop syncing on this device and remove its copy of the records? They stay safe in the cloud.', confirmLabel: 'Disconnect' }))) return; Sync._signingOut = true; try { await Sync.client?.auth.signOut(); } catch (e) { } [LS_KEY, SB_BASE_KEY, SB_DIRTY_KEY, SB_AUTH_KEY, SB_CFG_KEY].forEach(k => localStorage.removeItem(k)); location.reload(); };
 }
 /* =========================================================
+   S-1: Field Service and Meeting Attendance report
+   ========================================================= */
+function s1Missing(k) {
+  return currentPubs().filter(p => (!p.publisherSince || p.publisherSince <= k) && !reportFor(p.id, k));
+}
+function s1Text(d) {
+  const n = v => fmtNum(v);
+  return [`S-1 ${fmtMonthKey(d.k)}${S.meta.congregation ? ', ' + S.meta.congregation : ''}`,
+    `All active publishers: ${n(d.active)}`,
+    `Average weekend meeting attendance: ${d.weAvg == null ? 'not recorded' : n(d.weAvg)}`,
+    `Publishers: ${n(d.pub.n)} reporting, ${n(d.pub.studies)} Bible studies`,
+    `Auxiliary pioneers: ${n(d.aux.n)} reporting, ${n(d.aux.hours)} hours, ${n(d.aux.studies)} Bible studies`,
+    `Regular pioneers: ${n(d.rp.n)} reporting, ${n(d.rp.hours)} hours, ${n(d.rp.studies)} Bible studies`,
+    ...(d.sp.n ? [`Special pioneers and field missionaries: ${n(d.sp.n)} reporting, ${n(d.sp.hours)} hours, ${n(d.sp.studies)} Bible studies`] : [])].join('\n');
+}
+async function copyString(text) {
+  try { await navigator.clipboard.writeText(text); toast('Copied'); return; } catch (e) { }
+  const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) { }
+  ta.remove(); toast(ok ? 'Copied' : 'Copying is blocked here. Select the figures and copy them by hand.', ok ? '' : 'bad');
+}
+/** The S-1 card, laid out like the congregation's S-1 sheet. */
+function s1FormHTML(d) {
+  const v = x => x == null ? '–' : fmtNum(x);
+  const box = pairs => `<div class="s1-box">${pairs.map(([l, x]) => `<div class="s1-l">${esc(l)}</div><div class="s1-v">${esc(v(x))}</div>`).join('')}</div>`;
+  return `<div class="s1form">
+    <div class="s1-title">Field Service and Meeting Attendance (S-1) for<br>${esc(fmtMonthKey(d.k))}</div>
+    ${box([['All Active Publishers', d.active], ['Average Weekend Meeting Attendance', d.weAvg]])}
+    ${box([['Publishers', d.pub.n], ['Publisher Bible Studies', d.pub.studies]])}
+    ${box([['Auxiliary Pioneers', d.aux.n], ['Hours', d.aux.hours], ['Bible Study', d.aux.studies]])}
+    ${box([['Regular Pioneers', d.rp.n], ['Hours', d.rp.hours], ['Bible Study', d.rp.studies]])}
+    ${d.sp.n ? box([['Special Pioneers and Field Missionaries', d.sp.n], ['Hours', d.sp.hours], ['Bible Study', d.sp.studies]]) : ''}
+  </div>`;
+}
+function s1PrintHTML(d) { return `<div class="doc" style="padding-top:6mm">${s1FormHTML(d)}</div>`; }
+PAGES.s1 = {
+  title: 'S-1 report',
+  render(el) {
+    const f = UI.s1; if (!f.month) f.month = lastCompletedMonthKey();
+    const k = f.month, d = s1Data(k), missing = s1Missing(k);
+    const eligible = currentPubs().filter(p => !p.publisherSince || p.publisherSince <= k).length;
+    setActions(`<button class="btn" id="s1-copy">Copy figures</button><button class="btn primary" id="s1-print">Print</button>`);
+    const recent = []; for (let i = 5; i >= 0; i--) recent.push(prevMonthKey(k, i));
+    const rd = recent.map(s1Data);
+    const rows = [['All active publishers', x => x.active], ['Average weekend attendance', x => x.weAvg == null ? '–' : x.weAvg], ['Publishers reporting', x => x.pub.n], ['Publisher Bible studies', x => x.pub.studies], ['Auxiliary pioneers', x => x.aux.n], ['Auxiliary pioneer hours', x => x.aux.hours], ['Auxiliary pioneer Bible studies', x => x.aux.studies], ['Regular pioneers', x => x.rp.n], ['Regular pioneer hours', x => x.rp.hours], ['Regular pioneer Bible studies', x => x.rp.studies]];
+    el.innerHTML = `
+      <div class="toolbar">
+        <div class="field" style="max-width:none;flex:0 0 auto"><span class="lbl">Month</span><div style="display:flex;gap:6px"><button class="btn" id="s1-prev" aria-label="Previous month">‹</button><input type="month" id="s1-month" value="${k}" max="${thisMonthKey()}" style="width:auto"><button class="btn" id="s1-next" aria-label="Next month" ${k >= thisMonthKey() ? 'disabled' : ''}>›</button></div></div>
+      </div>
+      ${missing.length ? `<div class="notice"><span><strong>${missing.length}</strong> of ${eligible} publishers have no ${esc(fmtMonthKey(k))} report. If any are still coming in, these figures will change once they’re entered.</span><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" id="s1-show">${f.showMissing ? 'Hide names' : 'Show names'}</button><button class="btn sm" id="s1-enter">Enter reports</button></span></div>
+        ${f.showMissing ? `<section class="panel" style="margin-bottom:16px"><div class="panel-head"><h2>Not yet reported</h2></div><div class="grid g4">${groupsList().concat(['No group']).map(g => { const list = missing.filter(p => (p.group || 'No group') === g); return list.length ? `<div><div class="small" style="font-weight:600;margin-bottom:4px">${esc(g)} (${list.length})</div><div class="small muted">${list.map(p => esc(pubSortName(p))).join('<br>')}</div></div>` : ''; }).join('')}</div></section>` : ''}`
+        : `<div class="notice info"><span>Every publisher has a ${esc(fmtMonthKey(k))} report.</span></div>`}
+      <div class="s1-layout">
+        <div>${s1FormHTML(d)}</div>
+        <div>
+      <section class="panel">
+        <div class="panel-head"><h2>Last six months</h2></div>
+        <div class="table-wrap"><table class="data"><thead><tr><th></th>${recent.map(m => `<th class="num">${esc(shortMonthKey(m))}</th>`).join('')}</tr></thead><tbody>
+          ${rows.map(([label, fn]) => `<tr><td>${esc(label)}</td>${rd.map((x, i) => `<td class="num" ${recent[i] === k ? 'style="font-weight:700"' : ''}>${esc(typeof fn(x) === 'number' ? fmtNum(fn(x)) : fn(x))}</td>`).join('')}</tr>`).join('')}
+        </tbody></table></div>
+        <p class="small faint" style="margin:10px 0 0">Counted from saved reports with Shared in ministry ticked, and from recorded weekend meetings. All active publishers are those who reported ministry at least once in the six months to the chosen month.</p>
+      </section>
+        </div>
+      </div>`;
+    const setMonth = m => { if (m && m <= thisMonthKey()) { f.month = m; f.showMissing = false; refresh(); } };
+    $('#s1-month').onchange = e => setMonth(e.target.value);
+    $('#s1-prev').onclick = () => setMonth(prevMonthKey(k));
+    $('#s1-next').onclick = () => setMonth(nextMonthKey(k));
+    if ($('#s1-show')) $('#s1-show').onclick = () => { f.showMissing = !f.showMissing; refresh(); };
+    if ($('#s1-enter')) $('#s1-enter').onclick = () => { UI.rep.tab = 'entry'; UI.rep.month = k; UI.rep.missingOnly = true; go('reports'); };
+    $('#s1-copy').onclick = () => copyString(s1Text(d));
+    $('#s1-print').onclick = () => printDoc({ title: `S-1 ${fmtMonthKey(k)}`, html: s1PrintHTML(d) });
+  }
+};
+/* =========================================================
    Data and preferences
    ========================================================= */
 PAGES.data = {
@@ -2998,6 +3083,8 @@ async function openImport(target) {
   const names = Object.keys(sheets).filter(n => sheets[n].length);
   if (!names.length) { toast('The file has no rows to import.', 'bad'); return; }
   if (isRecordsWorkbook(sheets)) { openWorkbookImport(sheets, f.name); return; }
+  // A file with Hours and Month columns is a monthly report file (like the Glide export), whichever import button was used
+  if (target !== 'reports') { const h = (sheets[names[0]].slice(0, 10).find(r => r.filter(c => String(c).trim()).length >= 2) || []).map(c => norm(c)); if (h.includes('hours') && (h.includes('month') || h.includes('bible study') || h.includes('bible studies'))) target = 'reports'; }
   const st = { sheet: names[0], headerRow: 1, map: {}, since: '', month: '' };
   const detectHeader = rows => { for (let i = 0; i < Math.min(10, rows.length); i++) if (rows[i].filter(c => typeof c === 'string' && c.trim() && isNaN(Number(c))).length >= 2) return i + 1; return 1; };
   const guess = () => {
