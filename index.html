@@ -67,6 +67,17 @@ a{color:var(--accent)}
 .save-state[data-state="saving"] .save-dot{background:#E5C46B}
 .save-state[data-state="error"] .save-dot{background:#F08A80}
 .save-state[data-state="local"] .save-dot{background:#9DB3AC}
+.save-state[data-state="syncing"] .save-dot{background:#E5C46B}
+.save-state[data-state="offline"] .save-dot,.save-state[data-state="viewonly"] .save-dot{background:#9DB3AC}
+/* Sign-in screen */
+.auth-screen{position:fixed;inset:0;z-index:300;background:var(--spine);display:flex;align-items:center;justify-content:center;padding:calc(20px + env(safe-area-inset-top,0px)) 16px calc(20px + env(safe-area-inset-bottom,0px));overflow-y:auto}
+.auth-card{background:var(--surface);color:var(--ink);border-radius:14px;width:100%;max-width:400px;padding:28px 26px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.auth-card h1{font-family:var(--display);font-size:26px;font-weight:600;margin:0 0 4px;line-height:1.2}
+.auth-card .sub{color:var(--ink-2);margin:0 0 20px;font-size:14px}
+.auth-card form{display:flex;flex-direction:column;gap:14px}
+.auth-card .btn.primary{height:42px;font-size:15px}
+.auth-msg{font-size:13.5px;color:var(--bad);margin:0}
+.auth-msg:empty{display:none}
 .main-wrap{min-width:0;display:flex;flex-direction:column}
 .topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:color-mix(in srgb,var(--paper) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:14px 28px;display:flex;align-items:center;gap:14px;min-height:64px}
 .topbar h1{font-family:var(--display);font-weight:600;font-size:25px;line-height:1.15;margin:0;flex:1;min-width:0}
@@ -314,6 +325,7 @@ button.stat:hover{border-color:var(--accent)}
     <nav class="nav" id="nav"></nav>
     <div class="spine-foot">
       <div class="save-state" id="save-state" data-state="saving"><span class="save-dot"></span><span id="save-text">Loading records…</span></div>
+      <div id="sync-user" class="small" style="margin-top:4px;overflow-wrap:anywhere"></div>
     </div>
   </aside>
   <div class="scrim" id="scrim"></div>
@@ -331,6 +343,16 @@ button.stat:hover{border-color:var(--accent)}
 <div id="print-root"></div>
 <script>
 'use strict';
+/* =========================================================
+   CLOUD SYNC SETTINGS: paste your Supabase details here.
+   Use the Project URL and the anon / publishable key.
+   NEVER paste the service_role or secret key: it bypasses
+   every access rule. Leave both empty to keep records on
+   this device only (or connect from Data and preferences).
+   ========================================================= */
+const SUPABASE_URL = '';
+const SUPABASE_ANON_KEY = '';
+
 /* =========================================================
    Utilities
    ========================================================= */
@@ -437,6 +459,7 @@ const Store = {
   touch(...names) {
     DATA_VERSION++;
     names.forEach(n => this.dirty.add(n));
+    if (this.mode === 'supabase') { const list = [...this.dirty]; this.dirty.clear(); Sync.touched(list); this.saveLocal(); return; }
     this.saveLocal();
     if (this.mode === 'cloud') { setSaveState('saving'); clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 700); }
     else setSaveState(this.mode === 'loading' ? 'saving' : 'local');
@@ -482,12 +505,15 @@ function hydrate(obj) {
 function setSaveState(state) {
   const el = $('#save-state'); if (!el) return;
   el.dataset.state = state;
-  const txt = { saving: 'Saving…', saved: 'Saved to your account', local: 'Saved on this device', error: 'Not saved yet' }[state] || '';
+  const txt = { saving: 'Saving…', saved: 'Saved to your account', local: 'Saved on this device', error: 'Not saved yet', syncing: 'Syncing…', synced: 'Synced', offline: 'Offline: changes will sync later', viewonly: 'View only' }[state] || '';
   $('#save-text').textContent = txt;
+  const u = $('#sync-user'); if (u) u.textContent = Store.mode === 'supabase' && Sync.email ? Sync.email : '';
 }
 async function initStorage() {
   const local = Store.loadLocal();
   if (local) S = local;
+  const sb = supabaseConfig();
+  if (sb) { Store.mode = 'supabase'; await Sync.start(sb); DATA_VERSION++; return; }
   let db = null, id = null;
   try {
     if (window.claude && typeof window.claude.use === 'function') {
@@ -526,7 +552,7 @@ async function initStorage() {
    Activity log
    ========================================================= */
 function logAct(module, action, detail) {
-  S.log.unshift({ t: new Date().toISOString(), module, action, detail: String(detail || '').slice(0, 300) });
+  S.log.unshift({ t: new Date().toISOString(), module, action, detail: String(detail || '').slice(0, 300), ...(Store.mode === 'supabase' && Sync.email ? { by: Sync.email } : {}) });
   if (S.log.length > 700) S.log.length = 700;
 }
 function commit(docs, module, action, detail) {
@@ -2150,12 +2176,12 @@ PAGES.activity = {
     el.innerHTML = `<div class="toolbar">${field('Search', `<input type="search" id="lg-q" value="${esc(f.q)}" placeholder="Name, month, action…">`, { cls: 'search' })}${field('Section', `<select id="lg-mod">${opts(mods, f.module, 'All sections')}</select>`)}</div><div id="lg-res"></div>`;
     const draw = () => {
       const rows = S.log.filter(l => (!f.module || l.module === f.module) && (!f.q || norm(l.action + ' ' + l.detail).includes(norm(f.q))));
-      $('#lg-res').innerHTML = rows.length ? `<p class="result-count">${rows.length} entr${rows.length === 1 ? 'y' : 'ies'}. The newest 700 changes are kept.</p><div class="table-wrap"><table class="data"><thead><tr><th>When</th><th>Section</th><th>Action</th><th>Details</th></tr></thead><tbody>${rows.slice(0, 300).map(l => { const d = new Date(l.t); return `<tr><td style="white-space:nowrap">${esc(fmtShort(toISO(d)))} ${pad2(d.getHours())}:${pad2(d.getMinutes())}</td><td>${esc(l.module)}</td><td class="name-cell">${esc(l.action)}</td><td>${esc(l.detail)}</td></tr>`; }).join('')}</tbody></table></div>`
+      $('#lg-res').innerHTML = rows.length ? `<p class="result-count">${rows.length} entr${rows.length === 1 ? 'y' : 'ies'}. The newest 700 changes are kept.</p><div class="table-wrap"><table class="data"><thead><tr><th>When</th><th>Section</th><th>Action</th><th>Details</th>${S.log.some(l => l.by) ? '<th>By</th>' : ''}</tr></thead><tbody>${rows.slice(0, 300).map(l => { const d = new Date(l.t); return `<tr><td style="white-space:nowrap">${esc(fmtShort(toISO(d)))} ${pad2(d.getHours())}:${pad2(d.getMinutes())}</td><td>${esc(l.module)}</td><td class="name-cell">${esc(l.action)}</td><td class="wrap">${esc(l.detail)}</td>${S.log.some(x => x.by) ? `<td>${esc(l.by || '')}</td>` : ''}</tr>`; }).join('')}</tbody></table></div>`
         : `<div class="panel">${emptyState_('No activity yet', 'Changes to records appear here as you work.', '')}</div>`;
     };
     $('#lg-q').addEventListener('input', e => { f.q = e.target.value; draw(); });
     $('#lg-mod').onchange = e => { f.module = e.target.value; draw(); };
-    $('#lg-csv').onclick = () => saveFile(`activity-log-${toISO(today())}.csv`, toCSV([['Time', 'Section', 'Action', 'Details'], ...S.log.map(l => [l.t, l.module, l.action, l.detail])]), 'text/csv');
+    $('#lg-csv').onclick = () => saveFile(`activity-log-${toISO(today())}.csv`, toCSV([['Time', 'Section', 'Action', 'Details', 'By'], ...S.log.map(l => [l.t, l.module, l.action, l.detail, l.by || ''])]), 'text/csv');
     draw();
   }
 };
@@ -2453,16 +2479,363 @@ function showWorkbookResult(r) {
   });
 }
 /* =========================================================
+   Cloud sync with Supabase
+   Records are stored as documents in one table (app_docs):
+   meta, publishers, attendance, duties, aux, utilities, log,
+   and one document per report month (reports-YYYY-MM).
+   Each document has a version number. A save only succeeds
+   if nobody changed the document since this device last saw
+   it; otherwise both sets of changes are merged and saved.
+   ========================================================= */
+const SB_LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js';
+const SB_CFG_KEY = 'crm-supabase-config', SB_BASE_KEY = 'crm-sync-base', SB_DIRTY_KEY = 'crm-sync-dirty', SB_USER_KEY = 'crm-sync-user', SB_AUTH_KEY = 'crm-sb-auth';
+
+function supabaseConfig() {
+  if (SUPABASE_URL && SUPABASE_ANON_KEY) return { url: SUPABASE_URL.trim().replace(/\/+$/, ''), key: SUPABASE_ANON_KEY.trim(), fromFile: true };
+  try { const c = JSON.parse(localStorage.getItem(SB_CFG_KEY) || 'null'); if (c && c.url && c.key) return { url: c.url, key: c.key, fromFile: false }; } catch (e) { }
+  return null;
+}
+/** Returns an error message, or '' when the URL and key look right. Refuses secret keys. */
+function checkSupabaseSettings(url, key) {
+  if (!/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}\/?$/i.test(url)) return 'The Project URL should look like https://abcdefghijk.supabase.co';
+  if (!key) return 'Paste the anon or publishable key.';
+  if (/^sb_secret_/i.test(key)) return 'That is a secret key. Use the publishable (anon) key instead; the secret key must never go in a web page.';
+  const parts = key.split('.');
+  if (parts.length === 3) {
+    try { const p = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/'))); if (p.role === 'service_role') return 'That is the service_role key. Use the anon public key instead; the service_role key must never go in a web page.'; } catch (e) { }
+  } else if (!/^sb_publishable_/i.test(key)) return 'That doesn’t look like an anon or publishable key.';
+  return '';
+}
+let _sbLib = null;
+function loadSupabaseLib() {
+  if (window.supabase && window.supabase.createClient) return Promise.resolve(window.supabase);
+  if (_sbLib) return _sbLib;
+  _sbLib = new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = SB_LIB;
+    s.onload = () => window.supabase && window.supabase.createClient ? res(window.supabase) : rej(new Error('sync library missing'));
+    s.onerror = () => { _sbLib = null; rej(new Error('sync library didn’t load')); };
+    document.head.appendChild(s);
+  });
+  return _sbLib;
+}
+const isNetErr = e => !!e && !e.code && /fetch|network|load failed|timeout|offline/i.test(String(e.message || e));
+const chk = res => { if (res.error) throw res.error; return res; };
+
+/* ---------- three-way merge of a document ---------- */
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+function mergeMap(base = {}, local = {}, remote = {}) {
+  const out = Object.assign({}, remote);
+  for (const id of new Set([...Object.keys(base), ...Object.keys(local)])) {
+    if (same(base[id], local[id])) continue; // not changed here: keep the cloud version
+    if (id in local) out[id] = local[id]; else delete out[id];
+  }
+  return out;
+}
+function mergeDoc(name, base, local, remote) {
+  if (name === 'meta') return { data: mergeMap(base?.data, local?.data, remote?.data) };
+  if (name === 'log') {
+    const seen = new Set(), all = [...(local?.items || []), ...(remote?.items || [])].filter(l => { const k = l.t + '|' + l.action + '|' + l.detail; if (seen.has(k)) return false; seen.add(k); return true; });
+    return { items: all.sort((a, b) => cmp(b.t, a.t)).slice(0, 700) };
+  }
+  return { items: mergeMap(base?.items, local?.items, remote?.items) };
+}
+
+const Sync = {
+  cfg: null, client: null, email: '', role: '', base: {}, dirty: new Set(), busy: false, timer: null, poller: null, online: true, lastSync: null, libFailed: false,
+  loadState() {
+    try { this.base = JSON.parse(localStorage.getItem(SB_BASE_KEY) || '{}') || {}; } catch (e) { this.base = {}; }
+    try { this.dirty = new Set(JSON.parse(localStorage.getItem(SB_DIRTY_KEY) || '[]')); } catch (e) { this.dirty = new Set(); }
+  },
+  saveState() {
+    try { localStorage.setItem(SB_DIRTY_KEY, JSON.stringify([...this.dirty])); localStorage.setItem(SB_BASE_KEY, JSON.stringify(this.base)); }
+    catch (e) { toast('This device’s storage is full, so sync progress couldn’t be saved. Changes still sync while the page is open.', 'bad'); }
+  },
+  status() {
+    if (this.role === 'viewer') return setSaveState('viewonly');
+    if (!this.online) return setSaveState('offline');
+    setSaveState(this.busy || this.dirty.size ? 'syncing' : 'synced');
+  },
+  /** Puts a document's contents into S. */
+  applyDoc(name, body) {
+    body = clone(body || {}); // never share objects with the synced copy, or local edits would change it too
+    if (name === 'meta') S.meta = hydrate({ meta: body.data || {} }).meta;
+    else if (name === 'log') S.log = Array.isArray(body.items) ? body.items : [];
+    else if (name.startsWith('reports-')) {
+      const k = name.slice(8);
+      for (const id of Object.keys(S.reports)) if (mkey(S.reports[id].year, S.reports[id].month) === k) delete S.reports[id];
+      Object.assign(S.reports, body.items || {});
+    } else if (['publishers', 'attendance', 'duties', 'aux', 'utilities'].includes(name)) S[name] = body.items || {};
+  },
+
+  async start(cfg) {
+    this.cfg = cfg; this.loadState(); setSaveState('syncing');
+    try {
+      const lib = await loadSupabaseLib();
+      this.client = lib.createClient(cfg.url, cfg.key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: SB_AUTH_KEY } });
+    } catch (e) { this.libFailed = true; return this.goOffline(); }
+    let note = '';
+    for (;;) {
+      let session = null;
+      try { session = (await this.client.auth.getSession()).data.session; } catch (e) { session = null; }
+      if (!session) { await authScreen(note); note = ''; continue; }
+      this.email = (session.user?.email || '').toLowerCase();
+      const m = await this.client.from('members').select('role').maybeSingle();
+      if (m.error) {
+        if (isNetErr(m.error)) return this.goOffline();
+        await this.client.auth.signOut().catch(() => { });
+        note = `Your access couldn’t be checked (${m.error.message}). Make sure the database setup script was run.`; continue;
+      }
+      if (!m.data) { await this.client.auth.signOut().catch(() => { }); note = `${this.email} isn’t on this congregation’s member list. Ask the secretary to add it.`; continue; }
+      this.role = m.data.role === 'viewer' ? 'viewer' : 'editor'; break;
+    }
+    localStorage.setItem(SB_USER_KEY, this.email);
+    this.client.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && Store.mode === 'supabase' && !this._signingOut) { toast('Your session ended. Sign in again to keep syncing.', 'bad'); this.online = false; this.status(); } });
+    try { await this.initialSync(); } catch (e) { if (isNetErr(e)) return this.goOffline(); toast('Sync problem: ' + (e.message || e), 'bad'); }
+    this.startPolling(); this.status();
+  },
+  async goOffline() {
+    const prev = localStorage.getItem(SB_USER_KEY);
+    if (!prev || !(Object.keys(S.publishers).length || Object.keys(this.base).length)) {
+      await authScreen('The sync service can’t be reached. Check the internet connection, then reload the page.', true);
+      return;
+    }
+    this.email = prev; this.online = false; this.status();
+    toast(this.libFailed ? 'Offline: showing the copy on this device. Reload the page when you’re online to sync.' : 'Offline: showing the copy on this device. Changes will sync when you’re back online.', 'bad');
+    if (!this.libFailed) this.startPolling();
+  },
+  async initialSync() {
+    const r = chk(await this.client.from('app_docs').select('name,version,body'));
+    const rows = r.data || [];
+    const localHas = Object.keys(S.publishers).length || Object.keys(S.attendance).length;
+    if (!rows.length) {
+      if (localHas && !Object.keys(this.base).length && this.role === 'editor') {
+        const up = await confirmDialog({ title: 'Upload this device’s records?', message: `The cloud database is empty. Upload the ${Object.keys(S.publishers).length} publishers and the other records on this device so everyone on the member list can use them?`, confirmLabel: 'Upload records' });
+        if (up) { this.base = {}; Store.docNames().forEach(n => this.dirty.add(n)); this.saveState(); await this.flush(); return; }
+      }
+      S = emptyState(); this.base = {}; this.dirty.clear(); Store.saveLocal(); this.saveState(); this.online = true; this.lastSync = new Date(); return;
+    }
+    if (localHas && !Object.keys(this.base).length) {
+      await chooseCloudOverLocal();
+      S = emptyState(); this.dirty.clear();
+    }
+    const remote = new Set();
+    for (const row of rows) {
+      remote.add(row.name);
+      if (this.dirty.has(row.name) && this.base[row.name]) continue; // merged when pushed
+      this.applyDoc(row.name, row.body); this.base[row.name] = { v: row.version, body: row.body };
+    }
+    for (const n of Object.keys(this.base)) if (!remote.has(n) && !this.dirty.has(n)) { this.applyDoc(n, n === 'meta' ? { data: {} } : { items: {} }); delete this.base[n]; }
+    DATA_VERSION++; Store.saveLocal(); this.saveState(); this.online = true; this.lastSync = new Date();
+    if (this.dirty.size) await this.flush();
+  },
+  touched(names) {
+    if (this.role === 'viewer') {
+      names.forEach(n => this.applyDoc(n, this.base[n]?.body || (n === 'meta' ? { data: {} } : { items: {} })));
+      DATA_VERSION++; toast('You have view-only access, so that change wasn’t saved.', 'bad'); return;
+    }
+    names.forEach(n => this.dirty.add(n)); this.saveState(); this.status();
+    clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 800);
+  },
+  async flush() {
+    if (!this.client || this.libFailed) { this.status(); return; }
+    if (this.busy) { clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 500); return; }
+    if (!this.dirty.size) { this.status(); return; }
+    this.busy = true; this.status();
+    let changedByMerge = false;
+    try {
+      for (const n of [...this.dirty]) {
+        const merged = await this.push(n);
+        changedByMerge = changedByMerge || merged;
+        this.dirty.delete(n); this.saveState();
+      }
+      this.online = true; this.lastSync = new Date();
+    } catch (e) {
+      if (isNetErr(e)) this.online = false;
+      else if (e && e.perm) { toast('The cloud refused the change. Your account may be view-only; ask the secretary.', 'bad'); }
+      else { toast('Sync problem: ' + (e.message || e) + '. It will try again shortly.', 'bad'); }
+      clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 15000);
+    }
+    this.busy = false;
+    if (changedByMerge) { DATA_VERSION++; Store.saveLocal(); this.refreshSoon('Merged with changes made on another device'); }
+    this.status();
+  },
+  /** Saves one document. Returns true if it had to merge in someone else's changes. */
+  async push(name) {
+    let merged = false;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const local = clone(Store.body(name)), b = this.base[name];
+      const empty = name.startsWith('reports-') && !Object.keys(local.items || {}).length;
+      if (empty) {
+        if (!b) return merged;
+        const r = chk(await this.client.from('app_docs').delete().eq('name', name).eq('version', b.v).select('name'));
+        if (r.data && r.data.length) { delete this.base[name]; return merged; }
+      } else if (!b) {
+        const r = await this.client.from('app_docs').insert({ name, body: local }).select('version').single();
+        if (!r.error) { this.base[name] = { v: r.data.version, body: local }; return merged; }
+        if (r.error.code !== '23505') { if (r.error.code === '42501') throw { perm: true }; throw r.error; }
+      } else {
+        const r = chk(await this.client.from('app_docs').update({ body: local }).eq('name', name).eq('version', b.v).select('version'));
+        if (r.data && r.data.length) { this.base[name] = { v: r.data[0].version, body: local }; return merged; }
+      }
+      // Not saved: someone changed or removed it since this device last synced, or access was refused.
+      const cur = chk(await this.client.from('app_docs').select('name,version,body').eq('name', name).maybeSingle()).data;
+      if (!cur) { delete this.base[name]; continue; }
+      if (b && cur.version === b.v) throw { perm: true };
+      const m = mergeDoc(name, b?.body, local, cur.body);
+      this.applyDoc(name, m); this.base[name] = { v: cur.version, body: cur.body }; merged = true;
+    }
+    throw new Error('the records kept changing while saving');
+  },
+  async pull() {
+    if (!this.client || this.libFailed || this.busy) return;
+    try {
+      const r = chk(await this.client.from('app_docs').select('name,version'));
+      const remote = new Map((r.data || []).map(x => [x.name, x.version]));
+      const want = [...remote].filter(([n, v]) => !this.dirty.has(n) && (!this.base[n] || this.base[n].v !== v)).map(([n]) => n);
+      let changed = false;
+      if (want.length) {
+        const f = chk(await this.client.from('app_docs').select('name,version,body').in('name', want));
+        for (const row of f.data || []) { this.applyDoc(row.name, row.body); this.base[row.name] = { v: row.version, body: row.body }; changed = true; }
+      }
+      for (const n of Object.keys(this.base)) if (!remote.has(n) && !this.dirty.has(n) && n !== 'meta') { this.applyDoc(n, { items: {} }); delete this.base[n]; changed = true; }
+      const wasOffline = !this.online;
+      this.online = true; this.lastSync = new Date();
+      if (changed) { DATA_VERSION++; Store.saveLocal(); this.saveState(); this.refreshSoon('Updated with changes from another device'); }
+      if (wasOffline || this.dirty.size) await this.flush();
+    } catch (e) { if (isNetErr(e)) this.online = false; }
+    this.status();
+  },
+  refreshSoon(msg) {
+    const busyUI = modalStack.length || $('#main tr.changed') || (document.activeElement && $('#main').contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName));
+    if (busyUI) { this.pendingMsg = msg; return; }
+    refresh(); if (msg) toast(msg);
+  },
+  startPolling() {
+    if (this.poller) return;
+    this.poller = setInterval(() => { if (document.visibilityState === 'visible') this.pull(); if (this.pendingMsg && !modalStack.length) { const m = this.pendingMsg; this.pendingMsg = ''; this.refreshSoon(m); } }, 45000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.pull(); });
+    window.addEventListener('online', () => this.pull());
+  }
+};
+
+/* ---------- sign-in screen ---------- */
+function authScreen(note, retryOnly) {
+  return new Promise(resolve => {
+    $('#auth-screen')?.remove();
+    const el = document.createElement('div'); el.className = 'auth-screen'; el.id = 'auth-screen';
+    const name = S.meta.congregation || 'Congregation Records';
+    el.innerHTML = `<div class="auth-card" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+      <h1 id="auth-title">${esc(name)}</h1>
+      <p class="sub">${retryOnly ? 'Cloud sync' : 'Sign in to open the congregation records.'}</p>
+      ${retryOnly ? `<p class="auth-msg" style="margin-bottom:16px">${esc(note)}</p><button class="btn primary" style="width:100%" id="au-retry">Try again</button>` : `
+      <form id="au-form" novalidate>
+        ${field('Email', '<input type="email" id="au-email" autocomplete="username" required>', { id: 'au-email' })}
+        ${field('Password', '<input type="password" id="au-pass" autocomplete="current-password" required>', { id: 'au-pass' })}
+        <p class="auth-msg" id="au-msg">${esc(note || '')}</p>
+        <button class="btn primary" type="submit" id="au-go">Sign in</button>
+      </form>
+      <p class="small faint" style="margin:16px 0 0">Accounts are created by the congregation’s secretary. Forgot your password? Ask the secretary to reset it.</p>`}
+      ${Sync.cfg && !Sync.cfg.fromFile ? '<p style="margin:14px 0 0"><button class="btn ghost sm" id="au-disc">Disconnect this device from cloud sync</button></p>' : ''}
+    </div>`;
+    document.body.appendChild(el);
+    const disc = $('#au-disc', el); if (disc) disc.onclick = () => { localStorage.removeItem(SB_CFG_KEY); location.reload(); };
+    if (retryOnly) { $('#au-retry', el).onclick = () => location.reload(); return; }
+    const em = $('#au-email', el); em.value = localStorage.getItem(SB_USER_KEY) || ''; (em.value ? $('#au-pass', el) : em).focus();
+    $('#au-form', el).addEventListener('submit', async e => {
+      e.preventDefault();
+      const email = em.value.trim().toLowerCase(), password = $('#au-pass', el).value, msg = $('#au-msg', el), btn = $('#au-go', el);
+      if (!email || !password) { msg.textContent = 'Enter your email and password.'; return; }
+      btn.disabled = true; btn.textContent = 'Signing in…'; msg.textContent = '';
+      try {
+        const { error } = await Sync.client.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        el.remove(); resolve();
+      } catch (err) {
+        msg.textContent = isNetErr(err) ? 'The sync service can’t be reached. Check the internet connection.' : /invalid/i.test(err.message || '') ? 'The email or password is incorrect.' : /confirm/i.test(err.message || '') ? 'This account hasn’t been confirmed yet. Ask the secretary to confirm it in Supabase.' : (err.message || 'Sign-in failed.');
+        btn.disabled = false; btn.textContent = 'Sign in';
+      }
+    });
+  });
+}
+function chooseCloudOverLocal() {
+  return new Promise(resolve => {
+    openModal({
+      title: 'Use the cloud records?', body: `<p style="margin-top:0">The cloud already has this congregation’s records. This device also has records of its own (${Object.keys(S.publishers).length} publishers) that were never synced, and they’ll be replaced by the cloud copy.</p><p class="muted">If this device has anything the cloud doesn’t, download a backup first so nothing is lost.</p>`,
+      left: [{ label: 'Download backup first', onClick: () => saveFile(`this-device-backup-${toISO(today())}.json`, JSON.stringify(Object.assign({ app: 'congregation-records', version: 1, savedAt: new Date().toISOString() }, S)), 'application/json') }],
+      actions: [{ label: 'Use cloud records', kind: 'primary', onClick: m => { m.close(); } }],
+      onClose: () => resolve()
+    });
+  });
+}
+
+/* ---------- account actions ---------- */
+async function syncSignOut() {
+  const pending = Sync.dirty.size;
+  const ok = await confirmDialog(pending
+    ? { title: 'Sign out', message: `${pending} change${pending === 1 ? ' hasn’t' : 's haven’t'} reached the cloud yet and will be lost if you sign out now. Connect to the internet and wait for “Synced” to avoid that.`, confirmLabel: 'Sign out anyway', danger: true }
+    : { title: 'Sign out', message: 'Signing out removes the copy of the records kept on this device. Everything stays safe in the cloud.', confirmLabel: 'Sign out' });
+  if (!ok) return;
+  Sync._signingOut = true;
+  try { await Sync.client?.auth.signOut(); } catch (e) { }
+  [LS_KEY, SB_BASE_KEY, SB_DIRTY_KEY, SB_AUTH_KEY].forEach(k => localStorage.removeItem(k));
+  location.reload();
+}
+function changePassword() {
+  openModal({
+    title: 'Change password', body: `<div class="grid">${field('New password', '<input type="password" id="cp1" autocomplete="new-password">', { hint: 'At least 8 characters.' })}${field('Repeat new password', '<input type="password" id="cp2" autocomplete="new-password">')}</div>`,
+    actions: [{ label: 'Cancel' }, {
+      label: 'Change password', kind: 'primary', onClick: async m => {
+        const a = $('#cp1', m.el).value, b = $('#cp2', m.el).value;
+        if (a.length < 8) { toast('Use at least 8 characters.', 'bad'); return; }
+        if (a !== b) { toast('The two passwords don’t match.', 'bad'); return; }
+        const { error } = await Sync.client.auth.updateUser({ password: a });
+        if (error) { toast(isNetErr(error) ? 'You’re offline. Try again when connected.' : error.message, 'bad'); return; }
+        m.close(); toast('Password changed');
+      }
+    }]
+  });
+}
+/** The cloud sync panel on the Data and preferences page. */
+function syncPanelHTML() {
+  const cfg = supabaseConfig();
+  if (!cfg) return `<section class="panel span-all"><div class="panel-head"><h2>Cloud sync</h2></div>
+    <p class="muted" style="margin-top:0">Connect to your Supabase project so the secretary and elders work on the same records from any device. Only people on the member list can sign in and see them.</p>
+    <div class="grid g2">${field('Project URL', '<input type="text" id="sb-url" placeholder="https://abcdefghijk.supabase.co" autocomplete="off">')}${field('Anon or publishable key', '<input type="text" id="sb-key" placeholder="eyJhbGciOi… or sb_publishable_…" autocomplete="off">', { hint: 'Never the service_role or secret key.' })}</div>
+    <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn primary" id="sb-connect">Connect this device</button><span class="small faint">To connect every device at once, put these in the settings at the top of index.html instead.</span></div></section>`;
+  const host = cfg.url.replace(/^https:\/\//, '');
+  return `<section class="panel span-all"><div class="panel-head"><h2>Cloud sync</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="sb-now">Sync now</button><button class="btn" id="sb-pass">Change password</button><button class="btn danger" id="sb-out">Sign out</button></div></div>
+    <dl class="kv">
+      <div><dt>Signed in as</dt><dd>${esc(Sync.email || 'Not signed in')}${Sync.role ? ` (${Sync.role === 'viewer' ? 'view only' : 'can edit'})` : ''}</dd></div>
+      <div><dt>Status</dt><dd>${!Sync.online ? 'Offline' : Sync.dirty.size ? `${Sync.dirty.size} change${Sync.dirty.size === 1 ? '' : 's'} waiting to sync` : 'Everything is synced'}</dd></div>
+      <div><dt>Last synced</dt><dd>${Sync.lastSync ? esc(fmtShort(toISO(Sync.lastSync))) + ' ' + pad2(Sync.lastSync.getHours()) + ':' + pad2(Sync.lastSync.getMinutes()) : 'Not yet'}</dd></div>
+      <div><dt>Project</dt><dd>${esc(host)}${cfg.fromFile ? '' : ' (this device only)'}</dd></div>
+    </dl>
+    ${cfg.fromFile ? '' : '<p style="margin:12px 0 0"><button class="btn ghost sm" id="sb-disc">Disconnect this device</button></p>'}</section>`;
+}
+function bindSyncPanel() {
+  const c = $('#sb-connect');
+  if (c) c.onclick = () => {
+    const url = $('#sb-url').value.trim().replace(/\/+$/, ''), key = $('#sb-key').value.trim(), err = checkSupabaseSettings(url, key);
+    if (err) { toast(err, 'bad'); return; }
+    localStorage.setItem(SB_CFG_KEY, JSON.stringify({ url, key })); location.reload();
+  };
+  if ($('#sb-now')) $('#sb-now').onclick = async () => { await Sync.pull(); await Sync.flush(); refresh(); toast(Sync.online ? 'Synced' : 'Still offline', Sync.online ? '' : 'bad'); };
+  if ($('#sb-pass')) $('#sb-pass').onclick = changePassword;
+  if ($('#sb-out')) $('#sb-out').onclick = syncSignOut;
+  if ($('#sb-disc')) $('#sb-disc').onclick = async () => { if (!(await confirmDialog({ title: 'Disconnect this device', message: 'Stop syncing on this device and remove its copy of the records? They stay safe in the cloud.', confirmLabel: 'Disconnect' }))) return; Sync._signingOut = true; try { await Sync.client?.auth.signOut(); } catch (e) { } [LS_KEY, SB_BASE_KEY, SB_DIRTY_KEY, SB_AUTH_KEY, SB_CFG_KEY].forEach(k => localStorage.removeItem(k)); location.reload(); };
+}
+/* =========================================================
    Data and preferences
    ========================================================= */
 PAGES.data = {
   title: 'Data and preferences',
   render(el) {
     const M = S.meta, n = { p: Object.keys(S.publishers).length, r: Object.keys(S.reports).length, a: Object.keys(S.attendance).length };
-    const storeText = Store.mode === 'cloud' ? 'Records are saved to your Claude account, privately, so they’re there whenever you open this app. A copy is also kept on this device.' : 'Records are saved in this browser on this device only. Download a backup regularly so nothing is lost if the browser data is cleared.';
+    const storeText = Store.mode === 'supabase' ? 'Records sync through your Supabase project, so everyone on the member list sees the same records. A copy is kept on this device for working offline.' : Store.mode === 'cloud' ? 'Records are saved to your Claude account, privately, so they’re there whenever you open this app. A copy is also kept on this device.' : 'Records are saved in this browser on this device only. Download a backup regularly so nothing is lost if the browser data is cleared.';
     el.innerHTML = `
       <div class="notice info"><span>${esc(storeText)} ${n.p} publishers, ${n.r} reports and ${n.a} attendance records.</span></div>
       <div class="dash-grid">
+        ${Store.mode === 'supabase' || Store.mode === 'local' ? syncPanelHTML() : ''}
         <section class="panel"><div class="panel-head"><h2>Congregation</h2></div>
           <div class="grid g2">
             ${field('Congregation name', `<input type="text" id="dp-name" value="${esc(M.congregation)}" placeholder="e.g. Lapu-Lapu Central">`, { cls: 'span-all' })}
@@ -2503,8 +2876,8 @@ PAGES.data = {
           <p class="small faint" style="margin:10px 0 0">The records workbook (with Records, Report Database, Auxiliary Pioneers and Attendance sheets) is recognized automatically and imported in one go. Monthly report files from Glide can be brought in with Import reports.</p>
         </section>
         <section class="panel"><div class="panel-head"><h2>Sample records and reset</h2></div>
-          <p class="muted" style="margin-top:0">Sample records use made-up names so you can try every page. Erasing removes everything from this app, including your account copy.</p>
-          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="demo" ${n.p ? 'disabled title="Only available when there are no publishers"' : ''}>Load sample records</button><button class="btn danger" id="erase">Erase all records</button></div>
+          <p class="muted" style="margin-top:0">${Store.mode === 'supabase' ? 'Erasing removes every record from the cloud, for everyone on the member list.' : 'Sample records use made-up names so you can try every page. Erasing removes everything from this app, including your account copy.'}</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">${Store.mode === 'supabase' ? '' : `<button class="btn" id="demo" ${n.p ? 'disabled title="Only available when there are no publishers"' : ''}>Load sample records</button>`}<button class="btn danger" id="erase">Erase all records</button></div>
         </section>
       </div>`;
     $('#dp-save').onclick = () => {
@@ -2535,7 +2908,8 @@ PAGES.data = {
     $('#ex-rep').onclick = () => exportReportsCSV(Object.values(S.reports).sort((a, b) => cmp(mkey(a.year, a.month), mkey(b.year, b.month))));
     $('#ex-att').onclick = () => saveFile(`attendance-${toISO(today())}.csv`, toCSV([['Meeting', 'Date', 'Attendance'], ...Object.values(S.attendance).sort((a, b) => cmp(a.date, b.date)).map(a => [TYPE_LABEL[a.type], a.date, a.count])]), 'text/csv');
     $('#im-wb').onclick = () => openImport('publishers'); $('#im-pub').onclick = () => openImport('publishers'); $('#im-rep').onclick = () => openImport('reports'); $('#im-att').onclick = () => openImport('attendance');
-    $('#demo').onclick = loadDemo;
+    if ($('#demo')) $('#demo').onclick = loadDemo;
+    bindSyncPanel();
     $('#erase').onclick = eraseAll;
   }
 };
@@ -2582,7 +2956,7 @@ async function restoreBackup() {
 }
 async function eraseAll() {
   if (!(await requirePin('Erasing all records needs the PIN.'))) return;
-  if (!(await confirmDialog({ title: 'Erase all records', message: 'This permanently removes every publisher, report, attendance record, schedule, bill and preference. Download a backup first if you might need any of it.', confirmLabel: 'Erase everything', danger: true, typeToConfirm: 'ERASE' }))) return;
+  if (!(await confirmDialog({ title: 'Erase all records', message: `This permanently removes every publisher, report, attendance record, schedule, bill and preference${Store.mode === 'supabase' ? ' from the cloud, for everyone who uses the app' : ''}. Download a backup first if you might need any of it.`, confirmLabel: 'Erase everything', danger: true, typeToConfirm: 'ERASE' }))) return;
   const names = Store.docNames(); S = emptyState(); pinUnlocked = false;
   names.forEach(n => Store.dirty.add(n)); Store.markAll(); Store.touch();
   go('dashboard'); toast('All records erased');
