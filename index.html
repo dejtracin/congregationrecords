@@ -6,7 +6,7 @@
 <title>Congregation Records</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Merriweather:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&display=swap" rel="stylesheet">
 <style>
 :root{
   --paper:#F3F6F5; --surface:#FFFFFF; --surface-2:#F8FAF9; --ink:#17302A; --ink-2:#4F635D; --ink-3:#7A8C86;
@@ -16,8 +16,8 @@
   --spine:#16302A; --spine-ink:#D7E6E0; --spine-ink-2:#8FAAA1; --spine-active:#24483E;
   --shadow:0 1px 2px rgba(23,48,42,.06), 0 4px 16px rgba(23,48,42,.06);
   --radius:10px; --radius-sm:6px;
-  --font:"Public Sans", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
-  --display:"Newsreader", Georgia, "Times New Roman", serif;
+  --font:"Geist", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --display:"Geist", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark){
@@ -43,7 +43,7 @@
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html{scroll-padding-top:env(safe-area-inset-top,0px);height:100%}
 *,*::before,*::after{box-sizing:inherit}
-body{margin:0;min-height:100%;background:var(--paper);color:var(--ink);font:15px/1.5 var(--font);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+body{margin:0;min-height:100%;background:var(--paper);color:var(--ink);font:15px/1.5 var(--font);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:60;background:var(--spine)}
 button,input,select,textarea{font:inherit;color:inherit}
 a{color:var(--accent)}
@@ -54,7 +54,7 @@ a{color:var(--accent)}
 .app{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}
 .spine{background:var(--spine);color:var(--spine-ink);position:sticky;top:env(safe-area-inset-top,0px);height:calc(100vh - env(safe-area-inset-top,0px));overflow-y:auto;display:flex;flex-direction:column;padding:20px 12px 16px}
 .brand{padding:4px 10px 18px;border-bottom:1px solid rgba(255,255,255,.08);margin-bottom:10px}
-.brand-name{font-family:var(--display);font-size:21px;line-height:1.2;font-weight:600;color:#fff}
+.brand-name{font-family:var(--display);font-size:19px;line-height:1.2;font-weight:650;letter-spacing:-.015em;color:#fff}
 .brand-sub{font-size:12.5px;color:var(--spine-ink-2);margin-top:3px}
 .nav-group{margin:12px 0 4px;padding:0 10px;font-size:12px;color:var(--spine-ink-2);font-weight:600}
 .nav a{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:var(--radius-sm);color:var(--spine-ink);text-decoration:none;font-size:14.5px}
@@ -72,7 +72,7 @@ a{color:var(--accent)}
 /* Sign-in screen */
 .auth-screen{position:fixed;inset:0;z-index:300;background:var(--spine);display:flex;align-items:center;justify-content:center;padding:calc(20px + env(safe-area-inset-top,0px)) 16px calc(20px + env(safe-area-inset-bottom,0px));overflow-y:auto}
 .auth-card{background:var(--surface);color:var(--ink);border-radius:14px;width:100%;max-width:400px;padding:28px 26px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
-.auth-card h1{font-family:var(--display);font-size:26px;font-weight:600;margin:0 0 4px;line-height:1.2}
+.auth-card h1{font-family:var(--display);font-size:24px;font-weight:650;letter-spacing:-.02em;margin:0 0 4px;line-height:1.2}
 .auth-card .sub{color:var(--ink-2);margin:0 0 20px;font-size:14px}
 .auth-card form{display:flex;flex-direction:column;gap:14px}
 .auth-card .btn.primary{height:42px;font-size:15px}
@@ -80,7 +80,7 @@ a{color:var(--accent)}
 .auth-msg:empty{display:none}
 .main-wrap{min-width:0;display:flex;flex-direction:column}
 .topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:color-mix(in srgb,var(--paper) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:14px 28px;display:flex;align-items:center;gap:14px;min-height:64px}
-.topbar h1{font-family:var(--display);font-weight:600;font-size:25px;line-height:1.15;margin:0;flex:1;min-width:0}
+.topbar h1{font-family:var(--display);font-weight:650;letter-spacing:-.02em;font-size:23px;line-height:1.15;margin:0;flex:1;min-width:0}
 .top-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .topbar .menu-btn{display:none}
 [hidden]{display:none!important}
@@ -131,7 +131,7 @@ input:disabled,select:disabled{background:var(--surface-2);color:var(--ink-3)}
 .span-2{grid-column:span 2}.span-all{grid-column:1/-1}
 @media (max-width:700px){.span-2{grid-column:auto}}
 fieldset{border:0;padding:0;margin:0 0 22px}
-legend{font-family:var(--display);font-size:18px;font-weight:600;padding:0;margin-bottom:12px;color:var(--ink)}
+legend{font-family:var(--display);font-size:16px;font-weight:650;letter-spacing:-.01em;padding:0;margin-bottom:12px;color:var(--ink)}
 .check-row{display:flex;align-items:center;gap:8px;font-size:14.5px;cursor:pointer}
 .check-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px 16px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--radius-sm);overflow:hidden;background:var(--surface)}
@@ -143,7 +143,7 @@ legend{font-family:var(--display);font-size:18px;font-weight:600;padding:0;margi
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px}
 .panel+.panel{margin-top:16px}
 .panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
-.panel-head h2,.section-title{font-family:var(--display);font-size:19px;font-weight:600;margin:0}
+.panel-head h2,.section-title{font-family:var(--display);font-size:16.5px;font-weight:650;letter-spacing:-.01em;margin:0}
 .muted{color:var(--ink-2)}.faint{color:var(--ink-3)}.small{font-size:13px}
 .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:14px}
 .toolbar .field{min-width:150px;flex:1 1 150px;max-width:240px}
@@ -198,7 +198,7 @@ table.data tr.changed td{background:var(--gold-soft)}
 .dash-hero{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;margin-bottom:16px}
 @media (max-width:1000px){.dash-hero{grid-template-columns:1fr}}
 .hero-count{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
-.hero-count .n{font-family:var(--display);font-size:64px;line-height:1;font-weight:600;letter-spacing:-.01em;color:var(--ink);background:none;border:0;padding:0;cursor:pointer}
+.hero-count .n{font-family:var(--display);font-size:64px;line-height:1;font-weight:650;letter-spacing:-.04em;color:var(--ink);background:none;border:0;padding:0;cursor:pointer}
 .hero-count .n:hover{color:var(--accent)}
 .hero-count .lbl{font-size:17px;color:var(--ink-2)}
 .statusbar{display:flex;height:14px;border-radius:7px;overflow:hidden;margin:18px 0 12px;background:var(--line-2)}
@@ -213,13 +213,29 @@ table.data tr.changed td{background:var(--gold-soft)}
 @media (max-width:1000px){.stat-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px;color:var(--ink)}
 button.stat:hover{border-color:var(--accent)}
-.stat .n{font-family:var(--display);font-size:34px;font-weight:600;line-height:1.1}
+.stat .n{font-family:var(--display);font-size:32px;font-weight:650;letter-spacing:-.03em;line-height:1.1}
 .stat .l{font-size:14px;color:var(--ink-2)}
 .stat .s{font-size:12.5px;color:var(--ink-3)}
 .dash-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 @media (max-width:1000px){.dash-grid{grid-template-columns:1fr}}
 .dash-grid .panel+.panel,.dash-hero .panel+.panel{margin-top:0}
-.s1-layout{display:grid;grid-template-columns:440px minmax(0,1fr);gap:20px;align-items:start}
+.s1-layout{display:grid;grid-template-columns:minmax(0,460px) minmax(0,1fr);gap:20px;align-items:start}
+.s1card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.s1card-head{padding:18px 20px;background:var(--accent);color:var(--accent-ink)}
+.s1card-head .t{font-size:13px;opacity:.85}
+.s1card-head .m{font-size:26px;font-weight:650;letter-spacing:-.025em;line-height:1.2;margin-top:2px}
+.s1-sec{padding:4px 20px 8px}
+.s1-sec+.s1-sec{border-top:1px solid var(--line)}
+.s1-sec h3{font-size:13px;font-weight:600;color:var(--accent);margin:12px 0 2px;letter-spacing:0}
+.s1-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0}
+.s1-row+.s1-row{border-top:1px dashed var(--line-2)}
+.s1-row .l{color:var(--ink-2);font-size:14.5px}
+.s1-val{font:inherit;font-size:22px;font-weight:650;letter-spacing:-.02em;color:var(--ink);background:none;border:1px solid transparent;border-radius:var(--radius-sm);padding:2px 10px;cursor:pointer;min-width:64px;text-align:right}
+.s1-val:hover{background:var(--surface-2);border-color:var(--line)}
+.s1-val:active{background:var(--accent-soft)}
+.s1card-foot{padding:12px 20px;border-top:1px solid var(--line);font-size:12.5px;color:var(--ink-3);background:var(--surface-2)}
+.progress{height:8px;border-radius:4px;background:var(--line-2);overflow:hidden;margin:10px 0 12px}
+.progress span{display:block;height:100%;background:var(--accent);border-radius:4px}
 @media (max-width:1000px){.s1-layout{grid-template-columns:1fr}}
 .notice{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 16px;border-radius:var(--radius);background:var(--gold-soft);color:var(--ink);margin-bottom:16px;border:1px solid color-mix(in srgb,var(--gold) 30%,transparent)}
 .notice.info{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 25%,transparent)}
@@ -233,7 +249,7 @@ button.stat:hover{border-color:var(--accent)}
 
 /* ---------- Profile ---------- */
 .profile-head{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-start;margin-bottom:16px}
-.profile-name{font-family:var(--display);font-size:30px;font-weight:600;line-height:1.15;margin:0}
+.profile-name{font-family:var(--display);font-size:28px;font-weight:650;letter-spacing:-.025em;line-height:1.15;margin:0}
 .kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px 20px;margin:0}
 .kv div{min-width:0}
 .kv dt{font-size:12.5px;color:var(--ink-3);font-weight:600}
@@ -249,7 +265,7 @@ button.stat:hover{border-color:var(--accent)}
 .modal{background:var(--surface);border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.25);width:100%;max-width:560px;display:flex;flex-direction:column;max-height:calc(100vh - 80px - env(safe-area-inset-top,0px))}
 .modal.wide{max-width:880px}.modal.xwide{max-width:1100px}
 .modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line)}
-.modal-head h2{font-family:var(--display);font-size:21px;font-weight:600;margin:0}
+.modal-head h2{font-family:var(--display);font-size:18px;font-weight:650;letter-spacing:-.015em;margin:0}
 .modal-body{padding:18px 20px;overflow-y:auto}
 .modal-foot{display:flex;justify-content:flex-end;gap:8px;padding:14px 20px;border-top:1px solid var(--line);flex-wrap:wrap}
 .modal-foot .left{margin-right:auto;display:flex;gap:8px}
@@ -271,8 +287,8 @@ button.stat:hover{border-color:var(--accent)}
 </style>
 <style id="doc-css">
 /* Shared print document styles: used on screen previews, when printing, and in downloaded print files */
-.doc{font-family:Verdana,"DejaVu Sans",Tahoma,sans-serif;color:#000;font-size:10.5pt}
-.doc h1.doc-title{text-align:center;font-size:17pt;font-weight:800;margin:0 0 6mm;letter-spacing:.01em}
+.doc{font-family:"Geist",Arial,Helvetica,sans-serif;color:#000;font-size:10.5pt;font-variant-numeric:tabular-nums}
+.doc h1.doc-title{text-align:center;font-size:17pt;font-weight:700;margin:0 0 6mm;letter-spacing:-.01em}
 .doc h2.doc-sub{text-align:center;font-size:11pt;font-weight:400;margin:-4mm 0 5mm}
 .doc .doc-meta{font-size:9pt;margin:0 0 4mm;color:#333}
 .doc table{border-collapse:collapse;width:100%}
@@ -281,16 +297,11 @@ button.stat:hover{border-color:var(--accent)}
 .doc table.grid-t td.num{text-align:right}.doc table.grid-t td.ctr{text-align:center}
 .doc table.grid-t tfoot td{font-weight:700}
 .page-break{break-after:page;page-break-after:always}
- /* S-1, laid out like the congregation's own S-1 sheet */
-.s1form{font-family:Merriweather,Georgia,"Times New Roman",serif;color:#000;background:#fff;width:100%;max-width:440px;margin:0 auto;padding:0 0 26px;border:1px solid #c9d1d9}
-.s1form .s1-title{background:#1c3a5e;color:#fff;text-align:center;font-size:21px;line-height:1.3;padding:10px 18px 12px;border-bottom:3px dotted #5b86c4}
-.s1form .s1-box{border:2px solid #000;margin:26px 34px 0;padding:12px 12px 10px;text-align:center}
-.s1form .s1-l{font-weight:700;font-size:17px;line-height:1.3}
-.s1form .s1-v{font-size:17px;line-height:1.3;margin:4px 0 14px}
-.s1form .s1-v:last-child{margin-bottom:2px}
-.doc .s1form{max-width:125mm;border:0}
-.doc .s1form .s1-title{font-size:16pt}
-.doc .s1form .s1-l,.doc .s1form .s1-v{font-size:13pt}
+/* S-1 printout */
+.doc table.s1p td{padding:2.4mm 4mm;font-size:11pt}
+.doc table.s1p td.v{text-align:right;font-weight:700;font-size:12.5pt;width:30%}
+.doc table.s1p tr.sec td{background:#eef3f1;font-weight:700;font-size:10pt;color:#1d4a3d;padding:1.8mm 4mm}
+.doc table.s1p td.ind{padding-left:8mm}
 /* S-21 */
 .s21{font-family:Verdana,"DejaVu Sans",Tahoma,sans-serif;color:#000}
 .s21 .s21-title{text-align:center;font-size:16.5pt;font-weight:800;margin:0 0 7mm}
@@ -322,7 +333,7 @@ button.stat:hover{border-color:var(--accent)}
   body::before{display:none}
   body > *:not(#print-root){display:none!important}
   #print-root{display:block!important}
-  .doc,.s21,.s1form{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .doc,.s21{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 </style>
 <style id="page-size"></style>
@@ -888,7 +899,7 @@ function doPrint(html, landscape) {
 window.addEventListener('afterprint', () => { $('#print-root').innerHTML = ''; });
 function savePrintable(title, html, landscape, filename) {
   const css = $('#doc-css').textContent.replace(/@media print\{[\s\S]*$/, '');
-  const docHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700&display=swap" rel="stylesheet"><style>${css}
+  const docHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&display=swap" rel="stylesheet"><style>${css}
   @page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:11mm} body{margin:0;background:#fff} .doc,.s21{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   @media screen{body{background:#ddd;padding:20px}.sheet{background:#fff;max-width:${landscape ? '297mm' : '210mm'};margin:0 auto;padding:12mm;box-shadow:0 2px 10px rgba(0,0,0,.2)}}
   </style></head><body><div class="sheet">${html}</div><script>window.addEventListener('load',function(){setTimeout(function(){window.print()},300)})<\/script></body></html>`;
@@ -2850,26 +2861,36 @@ function s1Text(d) {
     `Regular pioneers: ${n(d.rp.n)} reporting, ${n(d.rp.hours)} hours, ${n(d.rp.studies)} Bible studies`,
     ...(d.sp.n ? [`Special pioneers and field missionaries: ${n(d.sp.n)} reporting, ${n(d.sp.hours)} hours, ${n(d.sp.studies)} Bible studies`] : [])].join('\n');
 }
-async function copyString(text) {
-  try { await navigator.clipboard.writeText(text); toast('Copied'); return; } catch (e) { }
+async function copyString(text, done = 'Copied') {
+  try { await navigator.clipboard.writeText(text); toast(done); return; } catch (e) { }
   const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
   let ok = false; try { ok = document.execCommand('copy'); } catch (e) { }
-  ta.remove(); toast(ok ? 'Copied' : 'Copying is blocked here. Select the figures and copy them by hand.', ok ? '' : 'bad');
+  ta.remove(); toast(ok ? done : 'Copying is blocked here. Select the figures and copy them by hand.', ok ? '' : 'bad');
 }
-/** The S-1 card, laid out like the congregation's S-1 sheet. */
-function s1FormHTML(d) {
-  const v = x => x == null ? '–' : fmtNum(x);
-  const box = pairs => `<div class="s1-box">${pairs.map(([l, x]) => `<div class="s1-l">${esc(l)}</div><div class="s1-v">${esc(v(x))}</div>`).join('')}</div>`;
-  return `<div class="s1form">
-    <div class="s1-title">Field Service and Meeting Attendance (S-1) for<br>${esc(fmtMonthKey(d.k))}</div>
-    ${box([['All Active Publishers', d.active], ['Average Weekend Meeting Attendance', d.weAvg]])}
-    ${box([['Publishers', d.pub.n], ['Publisher Bible Studies', d.pub.studies]])}
-    ${box([['Auxiliary Pioneers', d.aux.n], ['Hours', d.aux.hours], ['Bible Study', d.aux.studies]])}
-    ${box([['Regular Pioneers', d.rp.n], ['Hours', d.rp.hours], ['Bible Study', d.rp.studies]])}
-    ${d.sp.n ? box([['Special Pioneers and Field Missionaries', d.sp.n], ['Hours', d.sp.hours], ['Bible Study', d.sp.studies]]) : ''}
-  </div>`;
+/** S-1 sections in the order of the official form. */
+function s1Sections(d) {
+  const secs = [
+    ['Congregation', [['All active publishers', d.active], ['Average weekend meeting attendance', d.weAvg]]],
+    ['Publishers', [['Number reporting', d.pub.n], ['Bible studies', d.pub.studies]]],
+    ['Auxiliary pioneers', [['Number reporting', d.aux.n], ['Hours', d.aux.hours], ['Bible studies', d.aux.studies]]],
+    ['Regular pioneers', [['Number reporting', d.rp.n], ['Hours', d.rp.hours], ['Bible studies', d.rp.studies]]]
+  ];
+  if (d.sp.n) secs.push(['Special pioneers and field missionaries', [['Number reporting', d.sp.n], ['Hours', d.sp.hours], ['Bible studies', d.sp.studies]]]);
+  return secs;
 }
-function s1PrintHTML(d) { return `<div class="doc" style="padding-top:6mm">${s1FormHTML(d)}</div>`; }
+const s1v = x => x == null ? '–' : fmtNum(x);
+function s1CardHTML(d) {
+  return `<article class="s1card" aria-label="S-1 report for ${esc(fmtMonthKey(d.k))}">
+    <div class="s1card-head"><div class="t">Field Service and Meeting Attendance (S-1)</div><div class="m">${esc(fmtMonthKey(d.k))}</div></div>
+    ${s1Sections(d).map(([title, rows]) => `<div class="s1-sec"><h3>${esc(title)}</h3>${rows.map(([l, x]) => `<div class="s1-row"><span class="l">${esc(l)}</span><button class="s1-val" data-copy="${esc(x == null ? '' : String(x))}" title="Copy ${esc(l.toLowerCase())}">${esc(s1v(x))}</button></div>`).join('')}</div>`).join('')}
+    <div class="s1card-foot">Click a number to copy it, for entering the figures one at a time.</div>
+  </article>`;
+}
+function s1PrintHTML(d) {
+  return `<div class="doc">${docHeader('Field Service and Meeting Attendance (S-1)', fmtMonthKey(d.k))}
+    <table class="grid-t s1p"><tbody>${s1Sections(d).map(([title, rows]) => `<tr class="sec"><td colspan="2">${esc(title)}</td></tr>${rows.map(([l, x]) => `<tr><td class="ind">${esc(l)}</td><td class="v">${esc(s1v(x))}</td></tr>`).join('')}`).join('')}</tbody></table>
+    <p class="doc-meta" style="margin-top:5mm">${d.total} reports showing ministry. Active publishers reported ministry at least once in the six months to ${esc(fmtMonthKey(d.k))}.</p></div>`;
+}
 PAGES.s1 = {
   title: 'S-1 report',
   render(el) {
@@ -2884,12 +2905,17 @@ PAGES.s1 = {
       <div class="toolbar">
         <div class="field" style="max-width:none;flex:0 0 auto"><span class="lbl">Month</span><div style="display:flex;gap:6px"><button class="btn" id="s1-prev" aria-label="Previous month">‹</button><input type="month" id="s1-month" value="${k}" max="${thisMonthKey()}" style="width:auto"><button class="btn" id="s1-next" aria-label="Next month" ${k >= thisMonthKey() ? 'disabled' : ''}>›</button></div></div>
       </div>
-      ${missing.length ? `<div class="notice"><span><strong>${missing.length}</strong> of ${eligible} publishers have no ${esc(fmtMonthKey(k))} report. If any are still coming in, these figures will change once they’re entered.</span><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" id="s1-show">${f.showMissing ? 'Hide names' : 'Show names'}</button><button class="btn sm" id="s1-enter">Enter reports</button></span></div>
-        ${f.showMissing ? `<section class="panel" style="margin-bottom:16px"><div class="panel-head"><h2>Not yet reported</h2></div><div class="grid g4">${groupsList().concat(['No group']).map(g => { const list = missing.filter(p => (p.group || 'No group') === g); return list.length ? `<div><div class="small" style="font-weight:600;margin-bottom:4px">${esc(g)} (${list.length})</div><div class="small muted">${list.map(p => esc(pubSortName(p))).join('<br>')}</div></div>` : ''; }).join('')}</div></section>` : ''}`
-        : `<div class="notice info"><span>Every publisher has a ${esc(fmtMonthKey(k))} report.</span></div>`}
       <div class="s1-layout">
-        <div>${s1FormHTML(d)}</div>
+        <div>${s1CardHTML(d)}</div>
         <div>
+        <section class="panel" style="margin-bottom:16px">
+          <div class="panel-head"><h2>Reports received</h2>${missing.length ? '' : '<span class="badge active">Complete</span>'}</div>
+          <div style="display:flex;align-items:baseline;gap:8px"><span style="font-size:30px;font-weight:650;letter-spacing:-.03em">${eligible - missing.length}</span><span class="muted">of ${eligible} publishers</span></div>
+          <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${eligible}" aria-valuenow="${eligible - missing.length}"><span style="width:${eligible ? ((eligible - missing.length) / eligible * 100).toFixed(1) : 0}%"></span></div>
+          ${missing.length ? `<p class="small muted" style="margin:0 0 12px">${missing.length} ${missing.length === 1 ? 'publisher has' : 'publishers have'} no ${esc(fmtMonthKey(k))} report. The figures change as reports are entered.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" id="s1-show">${f.showMissing ? 'Hide names' : 'Show names'}</button><button class="btn sm primary" id="s1-enter">Enter missing reports</button></div>
+          ${f.showMissing ? `<div class="grid g2" style="margin-top:14px">${groupsList().concat(['No group']).map(g => { const list = missing.filter(p => (p.group || 'No group') === g); return list.length ? `<div><div class="small" style="font-weight:600;margin-bottom:4px">${esc(g)} (${list.length})</div><div class="small muted">${list.map(p => esc(pubSortName(p))).join('<br>')}</div></div>` : ''; }).join('')}</div>` : ''}` : `<p class="small muted" style="margin:0">Every publisher has a report for ${esc(fmtMonthKey(k))}.</p>`}
+        </section>
       <section class="panel">
         <div class="panel-head"><h2>Last six months</h2></div>
         <div class="table-wrap"><table class="data"><thead><tr><th></th>${recent.map(m => `<th class="num">${esc(shortMonthKey(m))}</th>`).join('')}</tr></thead><tbody>
@@ -2906,6 +2932,7 @@ PAGES.s1 = {
     if ($('#s1-show')) $('#s1-show').onclick = () => { f.showMissing = !f.showMissing; refresh(); };
     if ($('#s1-enter')) $('#s1-enter').onclick = () => { UI.rep.tab = 'entry'; UI.rep.month = k; UI.rep.missingOnly = true; go('reports'); };
     $('#s1-copy').onclick = () => copyString(s1Text(d));
+    $$('.s1-val', el).forEach(b => b.onclick = () => copyString(b.dataset.copy || '0', `Copied ${b.textContent.trim()}`));
     $('#s1-print').onclick = () => printDoc({ title: `S-1 ${fmtMonthKey(k)}`, html: s1PrintHTML(d) });
   }
 };
