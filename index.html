@@ -2998,16 +2998,17 @@ async function openImport(target) {
   const names = Object.keys(sheets).filter(n => sheets[n].length);
   if (!names.length) { toast('The file has no rows to import.', 'bad'); return; }
   if (isRecordsWorkbook(sheets)) { openWorkbookImport(sheets, f.name); return; }
-  const st = { sheet: names[0], headerRow: 1, map: {}, since: '' };
+  const st = { sheet: names[0], headerRow: 1, map: {}, since: '', month: '' };
   const detectHeader = rows => { for (let i = 0; i < Math.min(10, rows.length); i++) if (rows[i].filter(c => typeof c === 'string' && c.trim() && isNaN(Number(c))).length >= 2) return i + 1; return 1; };
   const guess = () => {
     const rows = sheets[st.sheet], hdr = (rows[st.headerRow - 1] || []).map(h => norm(h)); st.map = {}; const used = new Set();
-    for (const [key, , aliases] of IMPORT_FIELDS[target]) {
-      let idx = hdr.findIndex((h, i) => !used.has(i) && aliases.includes(h));
-      if (idx < 0) idx = hdr.findIndex((h, i) => !used.has(i) && h && aliases.some(a => a.length > 3 && h.includes(a)));
+    // exact heading matches first, then partial ones, so “Last Name” is never taken for a full-name column
+    for (const exact of [true, false]) for (const [key, , aliases] of IMPORT_FIELDS[target]) {
+      if (st.map[key] != null) continue;
+      const idx = hdr.findIndex((h, i) => !used.has(i) && h && (exact ? aliases.includes(h) : aliases.some(a => a.length > 3 && h.includes(a))));
       if (idx >= 0) { st.map[key] = idx; used.add(idx); }
     }
-    if (target === 'publishers' && st.map.firstName != null && st.map.lastName != null) delete st.map.fullName;
+    if (st.map.firstName != null && st.map.lastName != null) delete st.map.fullName;
   };
   st.headerRow = detectHeader(sheets[st.sheet]); guess();
   const m = openModal({ title: IMPORT_TITLE[target], size: 'xwide', body: '<div id="im-body"></div>', actions: [{ label: 'Cancel' }, { label: 'Import', kind: 'primary', onClick: mm => runImport(mm) }] });
@@ -3019,6 +3020,7 @@ async function openImport(target) {
     $('#im-body', m.el).innerHTML = `
       <div class="toolbar">${names.length > 1 ? field('Sheet', `<select id="im-sheet">${opts(names, st.sheet)}</select>`) : `<div class="field"><span class="lbl">File</span><div style="min-height:36px;display:flex;align-items:center">${esc(f.name)}</div></div>`}
         ${field('Headings are in row', `<input type="number" id="im-hdr" min="1" max="${Math.min(30, rows.length)}" value="${st.headerRow}">`)}
+        ${target === 'reports' ? field('Month for every row', `<input type="month" id="im-month" value="${esc(st.month)}" max="${thisMonthKey()}">`, { hint: 'Optional. Puts every report in this month and ignores any Month column.' }) : ''}
         ${target === 'publishers' ? field('Count reports starting from', `<input type="month" id="im-since" value="${esc(st.since)}" max="${thisMonthKey()}">`, { hint: 'Optional. Use this if you won’t import past reports, so new publishers don’t show as inactive.' }) : ''}</div>
       <h3 class="section-title" style="margin:4px 0 10px">Match columns</h3>
       <div class="grid g4">${IMPORT_FIELDS[target].map(([k, label]) => field(label, `<select data-map="${k}">${opt('', 'Don’t import', st.map[k] ?? '')}${cols.map(([i, l]) => opt(i, l, st.map[k] ?? '')).join('')}</select>`)).join('')}</div>
@@ -3029,6 +3031,7 @@ async function openImport(target) {
       ${plan.skipped.length ? `<details style="margin-top:12px"><summary class="small" style="cursor:pointer">Why rows are skipped</summary><ul class="small muted">${plan.skipped.slice(0, 40).map(s => `<li>Row ${s.row + st.headerRow}: ${esc(s.why)}</li>`).join('')}${plan.skipped.length > 40 ? `<li>and ${plan.skipped.length - 40} more</li>` : ''}</ul></details>` : ''}`;
     if ($('#im-sheet', m.el)) $('#im-sheet', m.el).onchange = e => { st.sheet = e.target.value; st.headerRow = detectHeader(sheets[st.sheet]); guess(); draw(); };
     if ($('#im-since', m.el)) $('#im-since', m.el).onchange = e => { st.since = e.target.value; };
+    if ($('#im-month', m.el)) $('#im-month', m.el).onchange = e => { st.month = e.target.value; draw(); };
     $('#im-hdr', m.el).onchange = e => { st.headerRow = Math.max(1, Number(e.target.value) || 1); guess(); draw(); };
     $$('[data-map]', m.el).forEach(s => s.onchange = () => { if (s.value === '') delete st.map[s.dataset.map]; else st.map[s.dataset.map] = Number(s.value); draw(); });
   };
@@ -3110,8 +3113,10 @@ function buildImport(target, rows, map, st = {}) {
       let fn = str(r, 'firstName'), ln = str(r, 'lastName');
       if ((!fn || !ln) && map.fullName != null) { const sp = splitName(get(r, 'fullName')); if (sp) { fn = fn || sp.firstName; ln = ln || sp.lastName; } }
       const p = matchPublisher(fn, ln); if (!p) { skipped.push({ row: i + 1, why: `no publisher named “${fn} ${ln}”. Import publishers first.` }); return; }
-      const mo = monthFrom(get(r, 'month')); const y = Number(get(r, 'year')) || mo?.y;
-      if (!mo || !y) { skipped.push({ row: i + 1, why: 'month or year is missing' }); return; }
+      const fixed = st.month ? splitKey(st.month) : null;
+      const mo = fixed ? { m: fixed.m, y: fixed.y } : monthFrom(get(r, 'month')); const y = fixed ? fixed.y : (Number(get(r, 'year')) || mo?.y);
+      if (!mo || !y) { skipped.push({ row: i + 1, why: 'month or year is missing. Choose “Month for every row” above' }); return; }
+      if (mkey(y, mo.m) > thisMonthKey()) { skipped.push({ row: i + 1, why: `${fmtMonthKey(mkey(y, mo.m))} is in the future` }); return; }
       const k = mkey(y, mo.m);
       if (reportFor(p.id, k) || seen.has(p.id + k)) { skipped.push({ row: i + 1, why: `${pubName(p)} already has a ${fmtMonthKey(k)} report` }); return; }
       seen.add(p.id + k);
