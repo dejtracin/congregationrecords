@@ -561,7 +561,7 @@ function hydrate(obj) {
 function setSaveState(state) {
   const el = $('#save-state'); if (!el) return;
   el.dataset.state = state;
-  const txt = { saving: 'Saving…', saved: 'Saved to your account', local: 'Saved on this device', error: 'Not saved yet', syncing: 'Syncing…', synced: 'Synced', offline: 'Offline: changes will sync later', viewonly: 'View only' }[state] || '';
+  const txt = { saving: 'Saving…', saved: 'Saved to your account', local: 'Saved on this device', error: 'Not saved yet', syncing: 'Syncing…', synced: (Store.mode === 'supabase' && Sync.live) ? 'Synced, live' : 'Synced', offline: 'Offline: changes will sync later', viewonly: 'View only' }[state] || '';
   $('#save-text').textContent = txt;
   const u = $('#sync-user'); if (u) u.textContent = Store.mode === 'supabase' && Sync.email ? Sync.email : '';
 }
@@ -1979,7 +1979,7 @@ function renderAttRecord(el) {
     <div style="margin-top:12px"><button class="btn primary" id="ag-save2">Save attendance</button></div>`;
   $('#ag-save2').onclick = () => $('#ag-save').click();
   $$('#ag-table input').forEach(i => i.addEventListener('input', () => i.closest('tr').classList.add('changed')));
-  $('#ag-save').onclick = () => saveAttGrid(weeks);
+  $('#ag-save').onclick = () => saveAttGrid(syWeeks(sy)); // look the records up again, in case live updates changed them
   $('#ag-print').onclick = () => printAttendanceForm(sy);
 }
 function saveAttGrid(weeks) {
@@ -2621,7 +2621,12 @@ function showWorkbookResult(r) {
    it; otherwise both sets of changes are merged and saved.
    ========================================================= */
 const SB_LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js';
-const SB_CFG_KEY = 'crm-supabase-config', SB_BASE_KEY = 'crm-sync-base', SB_DIRTY_KEY = 'crm-sync-dirty', SB_USER_KEY = 'crm-sync-user', SB_AUTH_KEY = 'crm-sb-auth';
+const SB_CFG_KEY = 'crm-supabase-config', SB_BASE_KEY = 'crm-sync-base', SB_DIRTY_KEY = 'crm-sync-dirty', SB_USER_KEY = 'crm-sync-user', SB_AUTH_KEY = 'crm-sb-auth', SB_ATT_KEY = 'crm-sync-att';
+/* Attendance lives in its own table, shared with the Attendance App: one row per meeting. */
+const ATT_COLS = 'id,meeting_type,meeting_date,attendance,notes';
+const attKey = a => `${a.type}|${a.date}`;
+const rowToAtt = r => ({ id: r.id, type: r.meeting_type, date: r.meeting_date, count: Number(r.attendance), notes: r.notes || '' });
+const attToRow = a => ({ meeting_type: a.type, meeting_date: a.date, attendance: Math.round(Number(a.count)), notes: a.notes ? String(a.notes) : null });
 
 function supabaseConfig() {
   if (SUPABASE_URL && SUPABASE_ANON_KEY) return { url: SUPABASE_URL.trim().replace(/\/+$/, ''), key: SUPABASE_ANON_KEY.trim(), fromFile: true };
@@ -2674,13 +2679,15 @@ function mergeDoc(name, base, local, remote) {
 }
 
 const Sync = {
-  cfg: null, client: null, email: '', role: '', base: {}, dirty: new Set(), busy: false, timer: null, poller: null, online: true, lastSync: null, libFailed: false,
+  cfg: null, client: null, email: '', role: '', base: {}, attBase: {}, dirty: new Set(), busy: false, timer: null, poller: null, online: true, lastSync: null, libFailed: false, live: false, channel: null, needPull: false, lastPullAt: 0,
   loadState() {
     try { this.base = JSON.parse(localStorage.getItem(SB_BASE_KEY) || '{}') || {}; } catch (e) { this.base = {}; }
     try { this.dirty = new Set(JSON.parse(localStorage.getItem(SB_DIRTY_KEY) || '[]')); } catch (e) { this.dirty = new Set(); }
+    try { this.attBase = JSON.parse(localStorage.getItem(SB_ATT_KEY) || '{}') || {}; } catch (e) { this.attBase = {}; }
+    delete this.base.attendance; // attendance used to be a document; it now has its own table
   },
   saveState() {
-    try { localStorage.setItem(SB_DIRTY_KEY, JSON.stringify([...this.dirty])); localStorage.setItem(SB_BASE_KEY, JSON.stringify(this.base)); }
+    try { localStorage.setItem(SB_DIRTY_KEY, JSON.stringify([...this.dirty])); localStorage.setItem(SB_BASE_KEY, JSON.stringify(this.base)); localStorage.setItem(SB_ATT_KEY, JSON.stringify(this.attBase)); }
     catch (e) { toast('This device’s storage is full, so sync progress couldn’t be saved. Changes still sync while the page is open.', 'bad'); }
   },
   status() {
@@ -2697,7 +2704,62 @@ const Sync = {
       const k = name.slice(8);
       for (const id of Object.keys(S.reports)) if (mkey(S.reports[id].year, S.reports[id].month) === k) delete S.reports[id];
       Object.assign(S.reports, body.items || {});
-    } else if (['publishers', 'attendance', 'duties', 'aux', 'utilities'].includes(name)) S[name] = body.items || {};
+    } else if (['publishers', 'duties', 'aux', 'utilities'].includes(name)) S[name] = body.items || {};
+  },
+  /** Replaces the attendance on this device with the rows from the attendance table. */
+  applyAttRows(rows) {
+    S.attendance = {}; this.attBase = {};
+    for (const r of rows) { const a = rowToAtt(r); S.attendance[a.id] = a; this.attBase[attKey(a)] = clone(a); }
+  },
+  /** Saves attendance changes made on this device: one row per meeting, matched by meeting type and date. */
+  async pushAttendance() {
+    const byKey = new Map(Object.values(S.attendance).map(a => [attKey(a), a]));
+    const ups = [...byKey.values()].filter(a => { const b = this.attBase[attKey(a)]; return !b || b.count !== Number(a.count) || (b.notes || '') !== (a.notes || ''); });
+    const gone = Object.entries(this.attBase).filter(([k]) => !byKey.has(k));
+    if (ups.length) {
+      const r = await this.client.from('attendance').upsert(ups.map(attToRow), { onConflict: 'meeting_type,meeting_date' }).select(ATT_COLS);
+      if (r.error) { if (r.error.code === '42501') throw { perm: true }; throw r.error; }
+      for (const row of r.data || []) {
+        const a = rowToAtt(row), loc = byKey.get(attKey(a));
+        if (loc && loc.id !== a.id) delete S.attendance[loc.id];
+        S.attendance[a.id] = a; this.attBase[attKey(a)] = clone(a);
+      }
+    }
+    if (gone.length) {
+      chk(await this.client.from('attendance').delete().in('id', gone.map(([, b]) => b.id)));
+      gone.forEach(([k]) => delete this.attBase[k]);
+    }
+    return ups.length > 0;
+  },
+  async pullAttendance() {
+    if (this.dirty.has('attendance')) { this.needPull = true; return false; }
+    const r = chk(await this.client.from('attendance').select(ATT_COLS).order('meeting_date'));
+    const next = {}; (r.data || []).forEach(row => { const a = rowToAtt(row); next[attKey(a)] = a; });
+    if (same(Object.keys(next).sort().map(k => [k, next[k].count, next[k].notes || '', next[k].id]), Object.keys(this.attBase).sort().map(k => [k, this.attBase[k].count, this.attBase[k].notes || '', this.attBase[k].id]))) return false;
+    this.applyAttRows(r.data || []); return true;
+  },
+  /** First load: fetch the attendance table and move any attendance still stored the old way into it. */
+  async attendanceInitial(legacy, keepLocal) {
+    if (this.dirty.has('attendance') && Object.keys(this.attBase).length) { await this.pushAttendance(); this.dirty.delete('attendance'); }
+    let rows = chk(await this.client.from('attendance').select(ATT_COLS).order('meeting_date')).data || [];
+    const onServer = new Set(rows.map(r => `${r.meeting_type}|${r.meeting_date}`));
+    if (legacy && this.role === 'editor') {
+      const add = Object.values(legacy.items || {}).filter(a => a && a.type && a.date && a.count !== '' && a.count != null && !onServer.has(attKey(a)));
+      if (add.length) {
+        const ins = await this.client.from('attendance').upsert(add.map(attToRow), { onConflict: 'meeting_type,meeting_date', ignoreDuplicates: true }).select(ATT_COLS);
+        if (ins.error) throw ins.error;
+        rows = rows.concat(ins.data || []); add.forEach(a => onServer.add(attKey(a)));
+        logAct('Attendance', 'Moved attendance to the shared table', `${add.length} meetings`);
+        this.dirty.add('log');
+      }
+      await this.client.from('app_docs').delete().eq('name', 'attendance');
+    } else if (legacy && !rows.length) {
+      S.attendance = clone(legacy.items || {}); this.attBase = {}; return; // view-only before the move: show the old copy
+    }
+    const extra = keepLocal ? Object.values(S.attendance).filter(a => !onServer.has(attKey(a))) : [];
+    this.applyAttRows(rows);
+    extra.forEach(a => { S.attendance[a.id] = a; });
+    if (extra.length) this.dirty.add('attendance');
   },
 
   async start(cfg) {
@@ -2719,12 +2781,13 @@ const Sync = {
         note = `Your access couldn’t be checked (${m.error.message}). Make sure the database setup script was run.`; continue;
       }
       if (!m.data) { await this.client.auth.signOut().catch(() => { }); note = `${this.email} isn’t on this congregation’s member list. Ask the secretary to add it.`; continue; }
+      if (m.data.role === 'attendant') { await this.client.auth.signOut().catch(() => { }); note = `${this.email} is set up for the Attendance App only, so it can’t open the congregation records.`; continue; }
       this.role = m.data.role === 'viewer' ? 'viewer' : 'editor'; break;
     }
     localStorage.setItem(SB_USER_KEY, this.email);
     this.client.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && Store.mode === 'supabase' && !this._signingOut) { toast('Your session ended. Sign in again to keep syncing.', 'bad'); this.online = false; this.status(); } });
     try { await this.initialSync(); } catch (e) { if (isNetErr(e)) return this.goOffline(); toast('Sync problem: ' + (e.message || e), 'bad'); }
-    this.startPolling(); this.status();
+    this.startPolling(); this.subscribeLive(); this.status();
   },
   async goOffline() {
     const prev = localStorage.getItem(SB_USER_KEY);
@@ -2738,18 +2801,20 @@ const Sync = {
   },
   async initialSync() {
     const r = chk(await this.client.from('app_docs').select('name,version,body'));
-    const rows = r.data || [];
+    const legacy = (r.data || []).find(x => x.name === 'attendance');
+    const rows = (r.data || []).filter(x => x.name !== 'attendance');
     const localHas = Object.keys(S.publishers).length || Object.keys(S.attendance).length;
     if (!rows.length) {
       if (localHas && !Object.keys(this.base).length && this.role === 'editor') {
         const up = await confirmDialog({ title: 'Upload this device’s records?', message: `The cloud database is empty. Upload the ${Object.keys(S.publishers).length} publishers and the other records on this device so everyone on the member list can use them?`, confirmLabel: 'Upload records' });
-        if (up) { this.base = {}; Store.docNames().forEach(n => this.dirty.add(n)); this.saveState(); await this.flush(); return; }
+        if (up) { this.base = {}; await this.attendanceInitial(legacy?.body, true); Store.docNames().filter(n => n !== 'attendance').forEach(n => this.dirty.add(n)); this.saveState(); await this.flush(); return; }
       }
-      S = emptyState(); this.base = {}; this.dirty.clear(); Store.saveLocal(); this.saveState(); this.online = true; this.lastSync = new Date(); return;
+      S = emptyState(); this.base = {}; this.dirty.clear(); await this.attendanceInitial(legacy?.body, false);
+      Store.saveLocal(); this.saveState(); this.online = true; this.lastSync = new Date(); return;
     }
     if (localHas && !Object.keys(this.base).length) {
       await chooseCloudOverLocal();
-      S = emptyState(); this.dirty.clear();
+      S = emptyState(); this.dirty.clear(); this.attBase = {};
     }
     const remote = new Set();
     for (const row of rows) {
@@ -2758,12 +2823,13 @@ const Sync = {
       this.applyDoc(row.name, row.body); this.base[row.name] = { v: row.version, body: row.body };
     }
     for (const n of Object.keys(this.base)) if (!remote.has(n) && !this.dirty.has(n)) { this.applyDoc(n, n === 'meta' ? { data: {} } : { items: {} }); delete this.base[n]; }
+    await this.attendanceInitial(legacy?.body, false);
     DATA_VERSION++; Store.saveLocal(); this.saveState(); this.online = true; this.lastSync = new Date();
     if (this.dirty.size) await this.flush();
   },
   touched(names) {
     if (this.role === 'viewer') {
-      names.forEach(n => this.applyDoc(n, this.base[n]?.body || (n === 'meta' ? { data: {} } : { items: {} })));
+      names.forEach(n => { if (n === 'attendance') S.attendance = Object.fromEntries(Object.values(this.attBase).map(a => [a.id, clone(a)])); else this.applyDoc(n, this.base[n]?.body || (n === 'meta' ? { data: {} } : { items: {} })); });
       DATA_VERSION++; toast('You have view-only access, so that change wasn’t saved.', 'bad'); return;
     }
     names.forEach(n => this.dirty.add(n)); this.saveState(); this.status();
@@ -2790,10 +2856,13 @@ const Sync = {
     }
     this.busy = false;
     if (changedByMerge) { DATA_VERSION++; Store.saveLocal(); this.refreshSoon('Merged with changes made on another device'); }
+    else { DATA_VERSION++; Store.saveLocal(); }
     this.status();
+    if (this.needPull && this.online) { this.needPull = false; setTimeout(() => this.pull(), 50); }
   },
   /** Saves one document. Returns true if it had to merge in someone else's changes. */
   async push(name) {
+    if (name === 'attendance') { await this.pushAttendance(); return false; }
     let merged = false;
     for (let attempt = 0; attempt < 5; attempt++) {
       const local = clone(Store.body(name)), b = this.base[name];
@@ -2820,10 +2889,12 @@ const Sync = {
     throw new Error('the records kept changing while saving');
   },
   async pull() {
-    if (!this.client || this.libFailed || this.busy) return;
+    if (!this.client || this.libFailed) return;
+    if (this.busy) { this.needPull = true; return; }
+    this.lastPullAt = Date.now();
     try {
       const r = chk(await this.client.from('app_docs').select('name,version'));
-      const remote = new Map((r.data || []).map(x => [x.name, x.version]));
+      const remote = new Map((r.data || []).filter(x => x.name !== 'attendance').map(x => [x.name, x.version]));
       const want = [...remote].filter(([n, v]) => !this.dirty.has(n) && (!this.base[n] || this.base[n].v !== v)).map(([n]) => n);
       let changed = false;
       if (want.length) {
@@ -2831,6 +2902,7 @@ const Sync = {
         for (const row of f.data || []) { this.applyDoc(row.name, row.body); this.base[row.name] = { v: row.version, body: row.body }; changed = true; }
       }
       for (const n of Object.keys(this.base)) if (!remote.has(n) && !this.dirty.has(n) && n !== 'meta') { this.applyDoc(n, { items: {} }); delete this.base[n]; changed = true; }
+      if (await this.pullAttendance()) changed = true;
       const wasOffline = !this.online;
       this.online = true; this.lastSync = new Date();
       if (changed) { DATA_VERSION++; Store.saveLocal(); this.saveState(); this.refreshSoon('Updated with changes from another device'); }
@@ -2845,11 +2917,41 @@ const Sync = {
   },
   startPolling() {
     if (this.poller) return;
-    this.poller = setInterval(() => { if (document.visibilityState === 'visible') this.pull(); if (this.pendingMsg && !modalStack.length) { const m = this.pendingMsg; this.pendingMsg = ''; this.refreshSoon(m); } }, 45000);
+    this.poller = setInterval(() => { if (document.visibilityState === 'visible' && (!this.live || Date.now() - this.lastPullAt > 120000)) this.pull(); if (this.pendingMsg && !modalStack.length) { const m = this.pendingMsg; this.pendingMsg = ''; this.refreshSoon(m); } }, 45000);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.pull(); });
     window.addEventListener('online', () => this.pull());
   }
 };
+
+/* ---------- live updates (Supabase Realtime) ---------- */
+Object.assign(Sync, {
+  subscribeLive() {
+    if (this.channel || !this.client || typeof this.client.channel !== 'function') return;
+    this.channel = this.client.channel('records-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'app_docs' }, () => this.onDocsEvent())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'attendance' }, p => this.onAttEvent(p))
+      .subscribe(st => {
+        const was = this.live; this.live = st === 'SUBSCRIBED'; this.status();
+        if (this.live && !was) this.pull(); // catch anything missed while connecting
+      });
+  },
+  onDocsEvent() { clearTimeout(this._docT); this._docT = setTimeout(() => this.pull(), 300); },
+  onAttEvent(p) {
+    if (this.dirty.has('attendance') || this.busy) { this.needPull = true; return; }
+    let changed = false;
+    if (p.eventType === 'DELETE') {
+      const id = p.old && p.old.id, a = id && S.attendance[id];
+      if (a) { delete S.attendance[id]; delete this.attBase[attKey(a)]; changed = true; }
+    } else if (p.new && p.new.meeting_type) {
+      const a = rowToAtt(p.new);
+      for (const [id, x] of Object.entries(S.attendance)) if (id !== a.id && attKey(x) === attKey(a)) { delete S.attendance[id]; changed = true; }
+      for (const [k, b] of Object.entries(this.attBase)) if (b.id === a.id && k !== attKey(a)) delete this.attBase[k];
+      if (!same(S.attendance[a.id], a)) { S.attendance[a.id] = a; changed = true; }
+      this.attBase[attKey(a)] = clone(a);
+    } else { this.onDocsEvent(); return; }
+    if (changed) { DATA_VERSION++; Store.saveLocal(); this.saveState(); this.refreshSoon('Attendance updated'); }
+  }
+});
 
 /* ---------- sign-in screen ---------- */
 function authScreen(note, retryOnly) {
@@ -2911,7 +3013,7 @@ async function syncSignOut() {
   if (!ok) return;
   Sync._signingOut = true;
   try { await Sync.client?.auth.signOut(); } catch (e) { }
-  [LS_KEY, SB_BASE_KEY, SB_DIRTY_KEY, SB_AUTH_KEY].forEach(k => localStorage.removeItem(k));
+  [LS_KEY, SB_BASE_KEY, SB_DIRTY_KEY, SB_AUTH_KEY, SB_ATT_KEY].forEach(k => localStorage.removeItem(k));
   location.reload();
 }
 function changePassword() {
@@ -2940,7 +3042,7 @@ function syncPanelHTML() {
   return `<section class="panel span-all"><div class="panel-head"><h2>Cloud sync</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="sb-now">Sync now</button><button class="btn" id="sb-pass">Change password</button><button class="btn danger" id="sb-out">Sign out</button></div></div>
     <dl class="kv">
       <div><dt>Signed in as</dt><dd>${esc(Sync.email || 'Not signed in')}${Sync.role ? ` (${Sync.role === 'viewer' ? 'view only' : 'can edit'})` : ''}</dd></div>
-      <div><dt>Status</dt><dd>${!Sync.online ? 'Offline' : Sync.dirty.size ? `${Sync.dirty.size} change${Sync.dirty.size === 1 ? '' : 's'} waiting to sync` : 'Everything is synced'}</dd></div>
+      <div><dt>Status</dt><dd>${!Sync.online ? 'Offline' : Sync.dirty.size ? `${Sync.dirty.size} change${Sync.dirty.size === 1 ? '' : 's'} waiting to sync` : 'Everything is synced'}${Sync.online ? (Sync.live ? '. Live updates are on.' : '. Live updates are connecting; changes are also checked every 45 seconds.') : ''}</dd></div>
       <div><dt>Last synced</dt><dd>${Sync.lastSync ? esc(fmtShort(toISO(Sync.lastSync))) + ' ' + pad2(Sync.lastSync.getHours()) + ':' + pad2(Sync.lastSync.getMinutes()) : 'Not yet'}</dd></div>
       <div><dt>Project</dt><dd>${esc(host)}${cfg.fromFile ? '' : ' (this device only)'}</dd></div>
     </dl>
@@ -2956,7 +3058,7 @@ function bindSyncPanel() {
   if ($('#sb-now')) $('#sb-now').onclick = async () => { await Sync.pull(); await Sync.flush(); refresh(); toast(Sync.online ? 'Synced' : 'Still offline', Sync.online ? '' : 'bad'); };
   if ($('#sb-pass')) $('#sb-pass').onclick = changePassword;
   if ($('#sb-out')) $('#sb-out').onclick = syncSignOut;
-  if ($('#sb-disc')) $('#sb-disc').onclick = async () => { if (!(await confirmDialog({ title: 'Disconnect this device', message: 'Stop syncing on this device and remove its copy of the records? They stay safe in the cloud.', confirmLabel: 'Disconnect' }))) return; Sync._signingOut = true; try { await Sync.client?.auth.signOut(); } catch (e) { } [LS_KEY, SB_BASE_KEY, SB_DIRTY_KEY, SB_AUTH_KEY, SB_CFG_KEY].forEach(k => localStorage.removeItem(k)); location.reload(); };
+  if ($('#sb-disc')) $('#sb-disc').onclick = async () => { if (!(await confirmDialog({ title: 'Disconnect this device', message: 'Stop syncing on this device and remove its copy of the records? They stay safe in the cloud.', confirmLabel: 'Disconnect' }))) return; Sync._signingOut = true; try { await Sync.client?.auth.signOut(); } catch (e) { } [LS_KEY, SB_BASE_KEY, SB_DIRTY_KEY, SB_AUTH_KEY, SB_CFG_KEY, SB_ATT_KEY].forEach(k => localStorage.removeItem(k)); location.reload(); };
 }
 /* =========================================================
    S-1: Field Service and Meeting Attendance report
