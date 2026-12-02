@@ -3582,4 +3582,436 @@ $('#menu-btn').addEventListener('click', () => $('#app').classList.toggle('nav-o
 $('#scrim').addEventListener('click', () => $('#app').classList.remove('nav-open'));
 (async () => { await initStorage(); route(); downloadsApi(); })();
 </script>
+<script>
+/* =========================================================
+   Congregation Records add-on (December 2026)
+   - Duties Privileges on publisher records + Roster page
+   - Duty pickers list qualified publishers only
+   - Portrait duty printout, 20 weeks on one page
+   - Type-to-search publisher lists
+   - Glide Format: copy rows without headings; menu order
+   - Title Case for menus, headings, labels and buttons
+   Paste just above </body></html> at the end of index.html.
+   ========================================================= */
+(function () {
+'use strict';
+if (typeof PAGES === 'undefined' || typeof DUTIES === 'undefined') return;
+
+/* ---------- Duty qualifications, stored on each publisher record ---------- */
+const QUAL = DUTIES.filter(d => d.key !== 'cleaning');
+const qualsOf = p => (p && Array.isArray(p.dutyQuals)) ? p.dutyQuals : [];
+const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+function setQual(p, key, on) {
+  const cur = new Set(qualsOf(p));
+  if (on) cur.add(key); else cur.delete(key);
+  p.dutyQuals = QUAL.map(d => d.key).filter(k => cur.has(k));
+}
+
+/* ---------- Styles ---------- */
+const st = document.createElement('style');
+st.textContent = `
+.combo{position:relative}
+.combo-list{list-style:none;margin:4px 0 0;padding:4px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);max-height:240px;overflow-y:auto;box-shadow:var(--shadow)}
+.combo-list li{padding:7px 10px;border-radius:5px;cursor:pointer;font-size:14.5px}
+.combo-list li[role=option]:hover,.combo-list li[aria-selected="true"]{background:var(--accent-soft)}
+.combo-list li.grp{font-size:12px;font-weight:600;color:var(--ink-3);cursor:default;padding:8px 10px 2px}
+.combo-list li.none{color:var(--ink-3);cursor:default}
+.chip.warn{background:var(--warn-soft);color:var(--warn)}
+.ro-sum{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.ro-chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 14px;font-size:14px;cursor:pointer;color:var(--ink)}
+.ro-chip b{font-weight:650;margin-right:4px}
+.ro-chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.roster-table th.ctr,.roster-table td.ctr{text-align:center;width:1%}
+.roster-table input[type=checkbox]{width:20px;height:20px;cursor:pointer}
+.roster-table th:first-child,.roster-table td:first-child{position:sticky;left:0;background:var(--surface);z-index:1}
+.roster-table thead th:first-child{background:var(--surface-2);z-index:2}
+.linkish{border:0;background:none;padding:0;font:inherit;font-weight:600;color:var(--ink);cursor:pointer;text-align:left}
+.linkish:hover{color:var(--accent);text-decoration:underline}`;
+document.head.appendChild(st);
+
+// Portrait print styles go into the shared print stylesheet, so saved printable files get them too
+const docCss = document.getElementById('doc-css');
+const printCss = `
+.duty-print.compact table{border-width:2px}
+.duty-print.compact .band th{font-size:19pt;padding:1.6mm 0 2mm;border-width:2px}
+.duty-print.compact .heads th{font-size:9.5pt;padding:1.6mm .8mm 1.4mm;border-bottom-width:2.2px;white-space:normal}
+.duty-print.compact .heads th:first-child{font-size:11pt}
+.duty-print.compact .heads svg{height:6.5mm;margin:0 auto 1.2mm}
+.duty-print.compact td{font-size:8.6pt;line-height:1.22;padding:.7mm .8mm;height:11.4mm;border-width:1px}
+.duty-print.compact td.wk{font-size:9pt}
+`;
+if (docCss && !docCss.textContent.includes('.duty-print.compact')) docCss.textContent = docCss.textContent.replace('@media print{', printCss + '\n@media print{');
+
+/* ---------- Type-to-search lists ---------- */
+function makeCombo(sel, o = {}) {
+  if (!sel || sel.dataset.combo) return;
+  sel.dataset.combo = '1';
+  const keep = o.keepLabel !== false;
+  const id = 'cb' + Math.random().toString(36).slice(2, 8);
+  const wrap = document.createElement('div');
+  wrap.className = 'combo';
+  wrap.innerHTML = `<input type="text" class="combo-in" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${id}" autocomplete="off" spellcheck="false" placeholder="${esc(o.placeholder || 'Type a name to search')}"><ul class="combo-list" id="${id}" role="listbox" hidden></ul>`;
+  sel.after(wrap);
+  sel.hidden = true;
+  const inp = wrap.firstElementChild, list = wrap.lastElementChild;
+  if (sel.id) { const lab = document.querySelector(`label[for="${sel.id}"]`); inp.id = sel.id + '-q'; if (lab) lab.htmlFor = inp.id; }
+  if (sel.getAttribute('aria-label')) inp.setAttribute('aria-label', sel.getAttribute('aria-label'));
+  inp.disabled = sel.disabled;
+  const all = () => Array.from(sel.options).filter(x => x.value !== '').map(x => ({ v: x.value, t: x.textContent, g: x.parentElement && x.parentElement.tagName === 'OPTGROUP' ? x.parentElement.label : '' }));
+  const labelOf = v => { const x = Array.from(sel.options).find(y => y.value === v); return x ? x.textContent : ''; };
+  const restore = () => { inp.value = keep && sel.value ? labelOf(sel.value) : ''; };
+  let shown = [], active = -1;
+  const draw = q => {
+    const words = norm(q).split(' ').filter(Boolean);
+    shown = all().filter(it => words.every(w => norm(it.t).includes(w)));
+    const more = shown.length > 80; shown = shown.slice(0, 80);
+    let html = '', g = null;
+    shown.forEach((it, i) => {
+      if (it.g !== g) { g = it.g; if (g) html += `<li class="grp" role="presentation">${esc(g)}</li>`; }
+      html += `<li role="option" id="${id}-${i}" data-i="${i}" aria-selected="false">${esc(it.t)}</li>`;
+    });
+    if (!shown.length) html = `<li class="none" role="presentation">No matches for “${esc(q)}”</li>`;
+    if (more) html += '<li class="none" role="presentation">Keep typing to narrow the list</li>';
+    list.innerHTML = html;
+  };
+  const mark = () => {
+    list.querySelectorAll('li[role=option]').forEach(li => li.setAttribute('aria-selected', String(Number(li.dataset.i) === active)));
+    const a = list.querySelector('[aria-selected="true"]');
+    if (a) { a.scrollIntoView({ block: 'nearest' }); inp.setAttribute('aria-activedescendant', a.id); } else inp.removeAttribute('aria-activedescendant');
+  };
+  const open = () => { list.hidden = false; inp.setAttribute('aria-expanded', 'true'); };
+  const close = () => { list.hidden = true; inp.setAttribute('aria-expanded', 'false'); active = -1; inp.removeAttribute('aria-activedescendant'); };
+  const choose = i => { const it = shown[i]; if (!it) return; sel.value = it.v; close(); restore(); sel.dispatchEvent(new Event('change', { bubbles: true })); };
+  inp.addEventListener('focus', () => { draw(keep && sel.value && inp.value === labelOf(sel.value) ? '' : inp.value); active = -1; open(); if (keep) inp.select(); });
+  inp.addEventListener('input', () => { draw(inp.value); active = shown.length ? 0 : -1; mark(); open(); });
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); if (list.hidden) { draw(inp.value); open(); } active = Math.min(shown.length - 1, active + 1); mark(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); active = Math.max(0, active - 1); mark(); }
+    else if (e.key === 'Enter') { if (!list.hidden && active >= 0) { e.preventDefault(); choose(active); } }
+    else if (e.key === 'Escape' && !list.hidden) { e.preventDefault(); e.stopPropagation(); close(); restore(); }
+  });
+  inp.addEventListener('blur', () => setTimeout(() => { close(); restore(); }, 150));
+  list.addEventListener('mousedown', e => e.preventDefault());
+  list.addEventListener('click', e => { const li = e.target.closest('li[data-i]'); if (li) choose(Number(li.dataset.i)); });
+  restore();
+}
+const lastModal = () => modalStack[modalStack.length - 1];
+
+const _editReport = editReport;
+editReport = async function (...a) {
+  await _editReport(...a);
+  const m = lastModal(), s = m && m.el.querySelector('#rf-pub');
+  if (s && !s.disabled) makeCombo(s);
+};
+const _editAux = editAux;
+editAux = function (...a) {
+  _editAux(...a);
+  const m = lastModal(), s = m && m.el.querySelector('#ax-pub');
+  if (s && !s.disabled) makeCombo(s);
+};
+if (typeof openWorkbookImport === 'function') {
+  const _wb = openWorkbookImport;
+  openWorkbookImport = function (...a) {
+    _wb(...a);
+    const m = lastModal();
+    if (m) m.el.querySelectorAll('select[data-un]').forEach(s => makeCombo(s));
+  };
+}
+
+/* ---------- Publisher form and profile: Duties Privileges ---------- */
+const _editPub = editPublisher;
+editPublisher = function (id) {
+  _editPub(id);
+  const m = lastModal(), form = m && m.el.querySelector('#pub-form');
+  if (!form) return;
+  const q = id && S.publishers[id] ? qualsOf(S.publishers[id]) : [];
+  const html = `<fieldset id="f-dutyquals"><legend>Duties Privileges</legend>
+    <p class="small muted" style="margin:-4px 0 10px">The duties this publisher can be assigned in Duties and Schedule. The Roster page shows everyone at once.</p>
+    <div class="check-grid">${QUAL.map(d => `<label class="check-row"><input type="checkbox" name="dutyQuals" value="${d.key}" ${q.includes(d.key) ? 'checked' : ''}> ${esc(d.label)}</label>`).join('')}</div></fieldset>`;
+  const leg = Array.from(form.querySelectorAll('legend')).find(l => /additional privileges/i.test(l.textContent));
+  if (leg) leg.closest('fieldset').insertAdjacentHTML('afterend', html);
+  else form.insertAdjacentHTML('beforeend', html);
+};
+const _savePub = savePublisherForm;
+savePublisherForm = async function (m, id) {
+  const before = new Set(Object.keys(S.publishers));
+  const quals = Array.from(m.el.querySelectorAll('input[name="dutyQuals"]:checked')).map(x => x.value);
+  await _savePub(m, id);
+  if (m.el.isConnected) return; // not saved (a field needs fixing, or a duplicate was cancelled)
+  const pid = id || Object.keys(S.publishers).find(k => !before.has(k));
+  const p = S.publishers[pid];
+  if (!p) return;
+  const next = QUAL.map(d => d.key).filter(k => quals.includes(k));
+  if (sameList(qualsOf(p), next)) return;
+  p.dutyQuals = next;
+  logAct('Publishers', 'Updated duties privileges', `${pubName(p)}: ${next.length ? QUAL.filter(d => next.includes(d.key)).map(d => d.label).join(', ') : 'none'}`);
+  Store.touch('publishers', 'log');
+  refresh();
+};
+const _viewPub = viewPublisher;
+viewPublisher = function (id) {
+  _viewPub(id);
+  const m = lastModal(), p = S.publishers[id], kv = m && m.el.querySelector('.kv');
+  if (!p || !kv) return;
+  const q = qualsOf(p);
+  kv.insertAdjacentHTML('afterend', `<h3 class="section-title" style="margin:20px 0 8px">Duties Privileges</h3><div class="chips">${q.length ? QUAL.filter(d => q.includes(d.key)).map(d => `<span class="chip plain">${esc(d.label)}</span>`).join('') : '<span class="muted small">None yet. Set them with Edit or on the Roster page.</span>'}</div>`);
+};
+
+/* ---------- Duty assignment: qualified publishers only ---------- */
+editDutyWeek = function (monISO) {
+  const orig = JSON.stringify(dutyWeek(monISO).slots || {});
+  const w = clone(dutyWeek(monISO)); w.slots = w.slots || {};
+  let focusKey = '';
+  const m = openModal({
+    title: `Duties for ${fmtWeekRange(monISO)}`, size: 'wide', body: '<div id="dw-body"></div>',
+    left: [
+      { label: 'Copy Previous Week', onClick: () => { const prev = S.duties[toISO(addDays(parseISO(monISO), -7))]; if (!prev) { toast('The previous week has no assignments.', 'bad'); return; } w.slots = clone(prev.slots || {}); focusKey = ''; draw(); } },
+      { label: 'Clear All', onClick: () => { w.slots = {}; focusKey = ''; draw(); } }
+    ],
+    actions: [{ label: 'Cancel' }, { label: 'Save Assignments', kind: 'primary', onClick: mm => {
+      const filled = DUTIES.some(d => (w.slots[d.key] || []).length);
+      if (filled) S.duties[monISO] = { week: monISO, slots: w.slots }; else delete S.duties[monISO];
+      mm.close(); commit(['duties'], 'Duties', 'Updated assignments', fmtWeekRange(monISO)); toast('Assignments saved');
+    } }]
+  });
+  const draw = () => {
+    const pubs = currentPubs();
+    const counts = {};
+    DUTIES.forEach(d => (w.slots[d.key] || []).forEach(t => { if (t.startsWith('p:')) counts[t] = (counts[t] || 0) + 1; }));
+    const doubles = Object.keys(counts).filter(t => counts[t] > 1).map(t => pubName(S.publishers[t.slice(2)]));
+    $('#dw-body', m.el).innerHTML = `
+      ${doubles.length ? `<div class="notice" style="margin-bottom:14px"><span>${esc(joinNames(doubles))} ${doubles.length === 1 ? 'has' : 'have'} more than one duty this week.</span></div>` : ''}
+      <div class="grid g2">${DUTIES.map(d => {
+        const cur = w.slots[d.key] || [];
+        const pool = d.key === 'cleaning' ? pubs : pubs.filter(p => qualsOf(p).includes(d.key));
+        const choices = pool.filter(p => !cur.includes('p:' + p.id));
+        const groups = d.key === 'cleaning' ? groupsList().filter(g => !cur.includes('g:' + g)) : [];
+        const chip = t => {
+          const p = t.startsWith('p:') ? S.publishers[t.slice(2)] : null, name = slotNames([t])[0];
+          const warn = p && d.key !== 'cleaning' && !qualsOf(p).includes(d.key);
+          return `<span class="chip${warn ? ' warn' : ''}"${warn ? ` title="Not marked as qualified for ${esc(d.label)}"` : ''}>${esc(name)}${warn ? ' (not on roster)' : ''}<button type="button" data-rm="${d.key}|${esc(t)}" aria-label="Remove ${esc(name)}">×</button></span>`;
+        };
+        const picker = choices.length || groups.length
+          ? `<select data-add="${d.key}" aria-label="Add to ${esc(d.label)}">${opt('', 'Add someone')}${groups.length ? `<optgroup label="Whole group">${groups.map(g => opt('g:' + g, g)).join('')}</optgroup>` : ''}${choices.length ? `<optgroup label="${d.key === 'cleaning' ? 'Publishers' : 'Qualified'}">${choices.map(p => opt('p:' + p.id, pubName(p) + (counts['p:' + p.id] ? ' (already assigned)' : ''))).join('')}</optgroup>` : ''}</select>`
+          : pool.length ? '<p class="small muted" style="margin:4px 0 0">Everyone qualified is already assigned.</p>'
+          : `<p class="small muted" style="margin:4px 0 0">No one is marked as qualified for ${esc(d.label)} yet. <button type="button" class="btn sm" data-roster>Open Roster</button></p>`;
+        return `<div class="field"><span class="lbl">${esc(d.label)}</span><div class="chips" style="min-height:28px">${cur.map(chip).join('') || '<span class="faint small">No one assigned</span>'}</div>${picker}</div>`;
+      }).join('')}</div>
+      <p class="small faint" style="margin:14px 0 0">Only publishers marked as qualified for a duty are listed. Manage this on the Roster page or in each publisher’s profile.</p>`;
+    $$('[data-add]', m.el).forEach(s => {
+      makeCombo(s, { placeholder: s.dataset.add === 'cleaning' ? 'Type a group or name to add' : 'Type a name to add', keepLabel: false });
+      s.addEventListener('change', () => { if (!s.value) return; (w.slots[s.dataset.add] = w.slots[s.dataset.add] || []).push(s.value); focusKey = s.dataset.add; draw(); });
+    });
+    $$('[data-rm]', m.el).forEach(b => b.onclick = () => {
+      const i = b.dataset.rm.indexOf('|'), k = b.dataset.rm.slice(0, i), t = b.dataset.rm.slice(i + 1);
+      w.slots[k] = (w.slots[k] || []).filter(x => x !== t); focusKey = ''; draw();
+    });
+    $$('[data-roster]', m.el).forEach(b => b.onclick = async () => {
+      if (JSON.stringify(w.slots) !== orig && !(await confirmDialog({ title: 'Leave Without Saving?', message: 'The changes to this week haven’t been saved.', confirmLabel: 'Open Roster' }))) return;
+      m.close(); go('roster');
+    });
+    if (focusKey) { const s = $(`[data-add="${focusKey}"]`, m.el), i = s && s.nextElementSibling && s.nextElementSibling.querySelector('input'); if (i) i.focus(); }
+  };
+  draw();
+};
+
+// Fill empty weeks by rotating through qualified publishers, least recently assigned first
+fillRotation = function (weeks) {
+  const empty = weeks.filter(w => !S.duties[w] || DUTIES.every(d => !(S.duties[w].slots?.[d.key] || []).length));
+  if (!empty.length) { toast('Every week shown already has assignments.'); return; }
+  const history = Object.values(S.duties).sort((a, b) => cmp(a.week, b.week));
+  const lastUsed = {}, sizes = {};
+  for (const wk of history) for (const d of DUTIES) {
+    const toks = wk.slots?.[d.key] || [];
+    toks.forEach(t => { lastUsed[d.key + t] = wk.week; });
+    if (toks.length) sizes[d.key] = toks.length;
+  }
+  const missing = new Set();
+  let filled = 0;
+  for (const w of empty) {
+    const slots = {}, used = new Set();
+    for (const d of DUTIES) {
+      let cand;
+      if (d.key === 'cleaning') {
+        cand = [...new Set(history.flatMap(h => h.slots?.cleaning || []))].filter(t => t.startsWith('g:') ? groupsList().includes(t.slice(2)) : isCurrent(S.publishers[t.slice(2)]));
+        if (!cand.length) continue;
+      } else {
+        cand = currentPubs().filter(p => qualsOf(p).includes(d.key)).map(p => 'p:' + p.id);
+        if (!cand.length) { missing.add(d.label); continue; }
+      }
+      cand.sort((a, b) => cmp(lastUsed[d.key + a] || '', lastUsed[d.key + b] || '') || cmp(a, b));
+      const size = sizes[d.key] || (d.key === 'mic' ? 2 : 1), pick = [];
+      for (const t of cand) { if (pick.length >= size) break; if (t.startsWith('p:') && used.has(t)) continue; pick.push(t); }
+      pick.forEach(t => { lastUsed[d.key + t] = w; if (t.startsWith('p:')) used.add(t); });
+      if (pick.length) slots[d.key] = pick;
+    }
+    if (Object.keys(slots).length) { S.duties[w] = { week: w, slots }; filled++; }
+  }
+  if (!filled) { toast('No one is marked as qualified for any duty yet. Set qualifications on the Roster page first.', 'bad'); return; }
+  commit(['duties'], 'Duties', 'Filled weeks by rotation', `${filled} week${filled === 1 ? '' : 's'}`);
+  toast(`${filled} week${filled === 1 ? '' : 's'} filled. Review and edit as needed.${missing.size ? ` No one is qualified for ${[...missing].join(', ')}.` : ''}`);
+};
+
+/* ---------- Duty printout: portrait, 20 weeks on one page ---------- */
+printDuties = function (shown) {
+  const start = (shown && shown[0]) || UI.duty.start || toISO(mondayOf(today()));
+  const weeks = weekStarts(start, 20);
+  const ds = DUTIES.filter(d => d.key !== 'cleaning'), L = S.meta.msgLabels;
+  const widths = { week: 13, av: 16, platform: 16, mic: 23, safety: 16, parking: 16 };
+  const html = `<div class="duty-print compact"><table>
+    <colgroup><col style="width:${widths.week}%">${ds.map(d => `<col style="width:${widths[d.key]}%">`).join('')}</colgroup>
+    <thead>
+      <tr class="band"><th colspan="${ds.length + 1}">Meeting Duties</th></tr>
+      <tr class="heads"><th>${DUTY_ICONS.week}Week</th>${ds.map(d => `<th>${DUTY_ICONS[d.key]}${esc(L[d.key] || d.msg)}</th>`).join('')}</tr>
+    </thead>
+    <tbody>${weeks.map(w => { const wk = dutyWeek(w); return `<tr><td class="wk">${esc(fmtWeekRange(w))}</td>${ds.map(d => `<td>${slotNames(wk.slots?.[d.key]).map(esc).join('<br>&amp; ')}</td>`).join('')}</tr>`; }).join('')}</tbody>
+  </table></div>`;
+  printDoc({ title: 'Meeting Duties', html, landscape: false, filename: `Meeting-Duties-${start}` });
+};
+const _dutiesRender = PAGES.duties.render;
+PAGES.duties.render = function (el) {
+  _dutiesRender.call(this, el);
+  const b = $('#du-print');
+  if (b) { b.textContent = 'Print 20 Weeks'; b.title = 'Prints 20 weeks on one portrait page, starting from the first week shown'; }
+};
+
+/* ---------- Roster page ---------- */
+UI.roster = UI.roster || { q: '', duty: '', group: '', brothers: true };
+PAGES.roster = {
+  title: 'Roster',
+  render(el) {
+    const f = UI.roster;
+    setActions('<button class="btn" id="ro-fill">Fill From Past Schedules</button>');
+    el.innerHTML = `
+      <p class="muted" style="margin:0 0 14px;max-width:760px">Tick the duties each publisher can be assigned. Only ticked publishers appear when assigning that duty in Duties and Schedule. Changes save straight away and show in each publisher’s profile.</p>
+      <div class="ro-sum" id="ro-sum"></div>
+      <div class="toolbar">
+        ${field('Search', `<input type="search" id="ro-q" value="${esc(f.q)}" placeholder="First or last name">`, { cls: 'search' })}
+        ${field('Duty', `<select id="ro-duty">${opt('', 'All duties', f.duty)}${QUAL.map(d => opt(d.key, `Qualified for ${d.label}`, f.duty)).join('')}${opt('none', 'Not qualified for any duty', f.duty)}</select>`)}
+        ${field('Group', `<select id="ro-group">${opts(groupsList(), f.group, 'All groups')}</select>`)}
+        <label class="check-row" style="height:38px"><input type="checkbox" id="ro-bro" ${f.brothers ? 'checked' : ''}> Brothers only</label>
+      </div>
+      <div id="ro-res"></div>`;
+    const counts = () => {
+      const pubs = currentPubs();
+      $('#ro-sum').innerHTML = QUAL.map(d => `<button class="ro-chip" data-sum="${d.key}" aria-pressed="${f.duty === d.key}"><b>${pubs.filter(p => qualsOf(p).includes(d.key)).length}</b>${esc(d.label)}</button>`).join('');
+      $$('#ro-sum [data-sum]').forEach(b => b.onclick = () => { f.duty = f.duty === b.dataset.sum ? '' : b.dataset.sum; refresh(); });
+      QUAL.forEach(d => { const c = $(`[data-count="${d.key}"]`); if (c) c.textContent = `(${pubs.filter(p => qualsOf(p).includes(d.key)).length})`; });
+    };
+    const draw = () => {
+      const words = norm(f.q).split(' ').filter(Boolean);
+      const rows = currentPubs().filter(p =>
+        (!f.brothers || p.gender === 'Male') &&
+        (!f.group || p.group === f.group) &&
+        words.every(w => norm(`${p.firstName} ${p.lastName}`).includes(w)) &&
+        (f.duty === '' ? true : f.duty === 'none' ? !qualsOf(p).length : qualsOf(p).includes(f.duty)));
+      $('#ro-res').innerHTML = rows.length ? `<p class="result-count">${rows.length} publisher${rows.length === 1 ? '' : 's'}</p>
+        <div class="table-wrap"><table class="data roster-table"><thead><tr><th>Name</th><th>Group</th>${QUAL.map(d => `<th class="ctr">${esc(d.label)} <span class="faint" data-count="${d.key}"></span></th>`).join('')}</tr></thead>
+        <tbody>${rows.map(p => `<tr data-id="${p.id}"><td><button class="linkish" data-view="${p.id}">${esc(pubName(p))}</button></td><td>${esc(p.group || '')}</td>${QUAL.map(d => `<td class="ctr"><input type="checkbox" data-q="${d.key}" ${qualsOf(p).includes(d.key) ? 'checked' : ''} aria-label="${esc(d.label)}, ${esc(pubName(p))}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+        : `<div class="panel">${emptyState_('No publishers match', 'Change the search or filters.', '')}</div>`;
+      $$('#ro-res [data-view]').forEach(b => b.onclick = () => viewPublisher(b.dataset.view));
+      $$('#ro-res input[data-q]').forEach(cb => cb.addEventListener('change', () => {
+        const p = S.publishers[cb.closest('tr').dataset.id], d = QUAL.find(x => x.key === cb.dataset.q);
+        if (!p || !d) return;
+        setQual(p, d.key, cb.checked);
+        logAct('Roster', cb.checked ? 'Added duty privilege' : 'Removed duty privilege', `${pubName(p)}: ${d.label}`);
+        Store.touch('publishers', 'log');
+        counts();
+      }));
+      counts();
+    };
+    $('#ro-q').addEventListener('input', e => { f.q = e.target.value; draw(); });
+    $('#ro-duty').onchange = e => { f.duty = e.target.value; refresh(); };
+    $('#ro-group').onchange = e => { f.group = e.target.value; draw(); };
+    $('#ro-bro').onchange = e => { f.brothers = e.target.checked; draw(); };
+    $('#ro-fill').onclick = async () => {
+      const add = [];
+      for (const wk of Object.values(S.duties)) for (const d of QUAL) for (const t of (wk.slots?.[d.key] || [])) {
+        if (!t.startsWith('p:')) continue;
+        const p = S.publishers[t.slice(2)];
+        if (!p || !isCurrent(p) || qualsOf(p).includes(d.key) || add.some(a => a.p === p && a.key === d.key)) continue;
+        add.push({ p, key: d.key });
+      }
+      if (!add.length) { toast(Object.keys(S.duties).length ? 'Everyone who has done a duty before is already marked for it.' : 'There are no past schedules to learn from yet.'); return; }
+      const people = new Set(add.map(a => a.p.id)).size;
+      if (!(await confirmDialog({ title: 'Fill From Past Schedules', message: `Mark ${people} publisher${people === 1 ? '' : 's'} as qualified for the duties they’ve been assigned before (${add.length} in total)? Nothing is removed.`, confirmLabel: 'Fill Roster' }))) return;
+      add.forEach(a => setQual(a.p, a.key, true));
+      commit(['publishers'], 'Roster', 'Filled from past schedules', `${add.length} duty privileges for ${people} publishers`);
+      toast('Roster filled from past schedules');
+    };
+    draw();
+  }
+};
+
+/* ---------- Glide Format: copy data rows only ---------- */
+PAGES.glide.render = function (el) {
+  const f = UI.glide = UI.glide || { contact: false };
+  const rows = glideRows(f.contact);
+  const active = rows.filter(r => r[8] === 'Active').length;
+  setActions('<button class="btn" id="gl-csv">Download CSV</button><button class="btn primary" id="gl-copy">Copy Table</button>');
+  el.innerHTML = `
+    <div class="notice info"><span>${rows.length} publishers in your Glide sheet’s column order: ${active} Active and ${rows.length - active} Inactive (Irregular counts as Active). <strong>Copy Table</strong> copies the data rows only, without column names, ready to paste under the headings in your Glide sheet. Download CSV includes the column names, for importing a file.</span></div>
+    <div class="toolbar"><label class="check-row"><input type="checkbox" id="gl-contact" ${f.contact ? 'checked' : ''}> Fill in the contact column</label></div>
+    <div class="table-wrap" style="max-height:70vh;overflow:auto"><table class="data" id="gl-table"><thead><tr>${GLIDE_COLS.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map(r => `<tr>${r.map((c, i) => `<td${i === 2 ? ' class="num"' : ''}>${i === 8 ? `<span class="badge ${c === 'Active' ? 'active' : 'inactive'}">${esc(c)}</span>` : esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  $('#gl-copy').onclick = () => copyString(rows.map(r => r.map(tsvCell).join('\t')).join('\n'), `Copied ${rows.length} rows`);
+  $('#gl-csv').onclick = () => saveFile(`glide-format-${toISO(today())}.csv`, toCSV([GLIDE_COLS, ...rows]), 'text/csv');
+  $('#gl-contact').onchange = e => { f.contact = e.target.checked; refresh(); };
+};
+
+/* ---------- Menu order and page titles ---------- */
+NAV.length = 0;
+NAV.push(
+  { group: null, items: [['dashboard', 'Dashboard']] },
+  { group: 'Records', items: [['publishers', 'Publishers'], ['reports', 'Field Service Reports'], ['s1', 'S-1 Report'], ['s21', 'S-21 Record Cards']] },
+  { group: 'Pioneers', items: [['regular-pioneers', 'Regular Pioneers'], ['auxiliary-pioneers', 'Auxiliary Pioneers']] },
+  { group: 'Meetings', items: [['attendance', 'Attendance'], ['duties', 'Duties and Schedule'], ['roster', 'Roster']] },
+  { group: 'Other Records', items: [['archive', 'Deceased and Transferred'], ['activity', 'Activity Log'], ['data', 'Data and Preferences'], ['utilities', 'Utilities'], ['glide', 'Glide Format']] }
+);
+const TITLES = { dashboard: 'Dashboard', publishers: 'Publishers', reports: 'Field Service Reports', s1: 'S-1 Report', s21: 'S-21 Publisher Record Cards', glide: 'Glide Format', 'regular-pioneers': 'Regular Pioneers', 'auxiliary-pioneers': 'Auxiliary Pioneers', attendance: 'Meeting Attendance', duties: 'Duties and Schedule', roster: 'Roster', archive: 'Deceased and Transferred', utilities: 'Utilities', activity: 'Activity Log', data: 'Data and Preferences' };
+Object.entries(TITLES).forEach(([k, t]) => { if (PAGES[k]) PAGES[k].title = t; });
+
+/* ---------- Title Case for menus, headings, labels and buttons ---------- */
+const SMALL = new Set(['a', 'an', 'the', 'and', 'but', 'or', 'nor', 'for', 'so', 'yet', 'of', 'in', 'on', 'at', 'to', 'by', 'as', 'per', 'via', 'vs', 'with', 'from', 'into', 'than']);
+function titleCase(s) {
+  const parts = s.split(/(\s+)/), idx = [];
+  parts.forEach((p, i) => { if (/\S/.test(p)) idx.push(i); });
+  const first = idx[0], last = idx[idx.length - 1];
+  return parts.map((p, i) => {
+    if (!/\S/.test(p)) return p;
+    const m = p.match(/^([^A-Za-zÀ-ÿ]*)([A-Za-zÀ-ÿ].*)$/);
+    if (!m) return p;
+    const lead = m[1], word = m[2];
+    if (/\d/.test(word) || /[A-Z]/.test(word.slice(1)) || /\.\w/.test(word)) return p; // S-21, CSV, Audio/Video, e.g.
+    if (i !== first && i !== last && !lead && SMALL.has(word.toLowerCase().replace(/[^a-z]/g, ''))) return word.toLowerCase();
+    return lead + word.charAt(0).toUpperCase() + word.slice(1);
+  }).join('');
+}
+const TC_SEL = ['.nav-group', '#nav a > span:first-child', '#page-title', '.brand-sub', '.panel-head h2', '.section-title', 'legend', '.field > label', '.field > .lbl', '.toolbar > .check-row', 'table.data thead th', '.tabs button', '.seg button', '.btn', '.modal-head h2', '.kv dt', '.s1-sec h3', '.s1-row .l', '.s1card-head .t', '.util-card dt', '.stat .l', '.legend button'].join(',');
+const TC_SKIP = '#gl-table, .paper, .doc, .s21, #print-root, .combo, .chips';
+function applyTitleCase() {
+  document.querySelectorAll(TC_SEL).forEach(el => {
+    if (el.closest(TC_SKIP)) return;
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (n.parentElement.closest('input, textarea, select, .badge, svg')) continue;
+      const t = n.nodeValue;
+      if (!/[a-z]/.test(t) || t.length > 80 || /[.?!]\s*$/.test(t)) continue;
+      const nt = titleCase(t);
+      if (nt !== t) n.nodeValue = nt;
+    }
+  });
+}
+let tcQueued = false;
+new MutationObserver(() => {
+  if (tcQueued) return;
+  tcQueued = true;
+  requestAnimationFrame(() => { tcQueued = false; applyTitleCase(); });
+}).observe(document.body, { childList: true, subtree: true });
+
+/* ---------- Show the changes straight away if the app is already open ---------- */
+if (document.querySelector('#nav a')) route();
+applyTitleCase();
+})();
+</script>
 </body></html>
