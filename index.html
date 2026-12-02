@@ -4014,4 +4014,103 @@ if (document.querySelector('#nav a')) route();
 applyTitleCase();
 })();
 </script>
+<script>
+/* =========================================================
+   Add-on 2: New unbaptized publishers (December 2026)
+   - A "New Unbaptized Publisher" mark in Publisher Information
+   - While marked (and still unbaptized), status stays Active
+   - Ends automatically after six report deadlines since the
+     publisher started, or when a baptism date is entered;
+     then the usual Active / Irregular / Inactive rules apply
+   Paste after the first add-on, just above </body></html>.
+   ========================================================= */
+(function () {
+'use strict';
+if (typeof pubStatus !== 'function' || typeof lastDueMonthKey !== 'function') return;
+
+const NEW_MONTHS = 6;
+const untilText = start => {
+  const endsAfter = nextMonthKey(start, NEW_MONTHS - 1), n = splitKey(nextMonthKey(endsAfter));
+  return `${MONTHS[n.m - 1]} ${REPORT_DUE_DAY}, ${n.y}`;
+};
+/** Returns details while the new-publisher exception applies, otherwise null. */
+function newPubInfo(p) {
+  if (!p || !p.newUnbaptized || !isCurrent(p) || isBaptized(p)) return null;
+  const start = p.publisherSince || p.newFlagSince || thisMonthKey();
+  const endsAfter = nextMonthKey(start, NEW_MONTHS - 1);
+  if (lastDueMonthKey() >= endsAfter) return null; // six due months since starting: usual rules from here on
+  return { start, until: untilText(start) };
+}
+
+/* ---------- Status: Active while the exception applies; otherwise unchanged ---------- */
+const basePubStatus = pubStatus;
+pubStatus = function (p) {
+  const res = basePubStatus(p), info = newPubInfo(p);
+  return info ? Object.assign({}, res, { status: 'Active', newPublisher: info }) : res;
+};
+
+/* ---------- Publisher Information: the mark ---------- */
+const editPub2 = editPublisher;
+editPublisher = function (id) {
+  editPub2(id);
+  const m = modalStack[modalStack.length - 1], form = m && m.el.querySelector('#pub-form');
+  if (!form) return;
+  const p = id ? S.publishers[id] : null;
+  const on = p ? !!p.newUnbaptized : true; // new publishers start ticked; it's unticked below if baptized
+  const html = `<div class="field" data-field="f-newpub"><span class="lbl">New Unbaptized Publisher</span>
+    <label class="check-row" style="min-height:36px"><input type="checkbox" id="f-newpub" ${on ? 'checked' : ''}> Counted as Active while new</label>
+    <span class="hint" id="f-newpub-hint"></span></div>`;
+  const since = form.querySelector('[data-field="f-since"]');
+  if (since) since.insertAdjacentHTML('afterend', html);
+  else form.insertAdjacentHTML('afterbegin', html);
+  const box = form.querySelector('#f-newpub'), hint = form.querySelector('#f-newpub-hint');
+  const bap = form.querySelector('#f-baptism'), bapBox = form.querySelector('input[name="baptized"]'), sinceIn = form.querySelector('#f-since');
+  const sync = () => {
+    const baptized = !!((bap && bap.value) || (bapBox && bapBox.checked));
+    box.disabled = baptized;
+    if (baptized) box.checked = false;
+    const start = (p && p.newUnbaptized && !p.publisherSince && p.newFlagSince) || (sinceIn && sinceIn.value) || thisMonthKey();
+    hint.textContent = baptized ? 'Only for unbaptized publishers.' : `If ticked, not counted as irregular or inactive until ${untilText(start)}. After that, the usual rules apply.`;
+  };
+  [bap, bapBox, sinceIn].forEach(x => { if (x) { x.addEventListener('change', sync); x.addEventListener('input', sync); } });
+  sync();
+};
+const savePub2 = savePublisherForm;
+savePublisherForm = async function (m, id) {
+  const before = new Set(Object.keys(S.publishers));
+  const box = m.el.querySelector('#f-newpub');
+  const want = !!(box && box.checked && !box.disabled);
+  await savePub2(m, id);
+  if (m.el.isConnected) return; // not saved
+  const pid = id || Object.keys(S.publishers).find(k => !before.has(k));
+  const p = S.publishers[pid];
+  if (!p || !!p.newUnbaptized === want) return;
+  p.newUnbaptized = want;
+  if (want && !p.newFlagSince) p.newFlagSince = thisMonthKey();
+  logAct('Publishers', want ? 'Marked as new unbaptized publisher' : 'Removed new publisher mark', pubName(p));
+  Store.touch('publishers', 'log');
+  refresh();
+};
+
+/* ---------- Profile note and list badge ---------- */
+const viewPub2 = viewPublisher;
+viewPublisher = function (id) {
+  viewPub2(id);
+  const m = modalStack[modalStack.length - 1], p = S.publishers[id], info = newPubInfo(p);
+  const head = m && m.el.querySelector('.profile-head');
+  if (!info || !head) return;
+  head.insertAdjacentHTML('afterend', `<div class="notice info"><span>New unbaptized publisher since ${esc(fmtMonthKey(info.start))}. Counted as Active until ${esc(info.until)}; after that, the usual reporting rules apply.</span></div>`);
+};
+const drawPub2 = drawPubTable;
+drawPubTable = function () {
+  drawPub2();
+  document.querySelectorAll('#pf-results tr[data-id]').forEach(tr => {
+    const p = S.publishers[tr.dataset.id], cell = tr.querySelector('.name-cell');
+    if (cell && newPubInfo(p) && !cell.querySelector('.newpub')) cell.insertAdjacentHTML('beforeend', ' <span class="badge accent newpub" title="New unbaptized publisher, counted as Active">New</span>');
+  });
+};
+
+if (document.querySelector('#nav a')) refresh();
+})();
+</script>
 </body></html>
